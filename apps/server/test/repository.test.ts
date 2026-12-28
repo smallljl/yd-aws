@@ -315,6 +315,7 @@ describe('createPgPoolAsync', () => {
     dbSsl: true,
     dbSslCa: '-----TEST CA-----',
     allowMemoryStore: false,
+    goServiceUrl: undefined,
     githubToken: undefined,
     githubApiBaseUrl: 'https://api.github.com',
     corsOrigin: '*',

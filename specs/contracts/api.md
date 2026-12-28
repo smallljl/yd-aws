@@ -5,7 +5,11 @@
 ## 通用约定
 
 - 传输：HTTPS JSON，UTF-8，请求与响应 `Content-Type: application/json`（204 除外）。
-- 部署入口：API Gateway HTTP API（`$default` stage），无路径前缀。
+- 部署入口：CloudFront 前端同源 `/api/*` 行为转发到 API Gateway HTTP API（`$default` stage）→ Lambda；
+  Lambda 同时兼容无前缀路径（`/profiles`）与 `/api` 前缀路径（`/api/profiles`）。前端生产构建默认
+  `NEXT_PUBLIC_API_BASE_URL=/api`，本地开发默认 `http://localhost:3000`。
+- 内部 Go 数据服务（`apps/go-service`，由 Lambda 通过 `GO_SERVICE_URL` 访问）：使用相同资源路径与
+  错误格式，供 Lambda 代读写数据库；接口细节见文末「Go 服务内部契约」。
 - 认证：GET 接口公开只读；写接口（`POST /profiles`、`PUT /profiles/{username}`、
   `DELETE /profiles/{username}`）必须携带请求头 `X-Admin-Key`，其值需与服务端环境变量
   `ADMIN_API_KEY` 一致，否则返回 401 `UNAUTHORIZED`。部署环境（配置了 `DB_HOST`）未配置
@@ -114,3 +118,22 @@
 
 见 `apps/server/db/schema.sql`：主键 `username`，`lower(username)` 唯一索引，`tags text[] NOT NULL DEFAULT '{}'`，
 `created_at` / `updated_at` 为 `timestamptz NOT NULL DEFAULT now()`。
+
+## Go 服务内部契约
+
+`apps/go-service` 部署在 ECS Fargate（私有子网），由内部 ALB 暴露，Lambda 通过 `GO_SERVICE_URL`
+（如 `http://<internal-alb-dns>`）访问。请求/响应均为 JSON camelCase，错误体与公开接口一致。
+
+| 方法与路径 | 请求体 | 成功响应 | 失败 |
+| --- | --- | --- | --- |
+| `GET /healthz` | 无 | 200 `{ "status": "ok" }` | — |
+| `GET /profiles` | 无 | 200 `{ "items": Profile[] }` | 500 `INTERNAL_ERROR` |
+| `GET /profiles/{username}` | 无 | 200 `{ "profile": Profile }` | 404 `PROFILE_NOT_FOUND` |
+| `POST /profiles` | `GitHubProfile`（全部字段） | 新增 201 / 更新 200 `{ "profile": Profile }` | 400 `VALIDATION_ERROR`、400 `INVALID_JSON` |
+| `PUT /profiles/{username}` | `{ "note"?: string, "tags"?: string[] }` | 200 `{ "profile": Profile }` | 400 `VALIDATION_ERROR`、404 `PROFILE_NOT_FOUND` |
+| `DELETE /profiles/{username}` | 无 | 204 无响应体 | 404 `PROFILE_NOT_FOUND` |
+
+- `POST /profiles` 按 `lower(username)` upsert，已存在时保留 `note`/`tags` 与 `addedAt` 并更新 `updatedAt`。
+- `PUT` 校验规则与公开接口一致；未知字段忽略。
+- 环境变量 `AUTO_MIGRATE=true` 时服务启动执行与 `apps/server/db/schema.sql` 等价的
+  `CREATE TABLE IF NOT EXISTS profiles ...` 与唯一索引，便于单 PR 环境自动初始化。

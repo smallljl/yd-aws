@@ -1,0 +1,362 @@
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as cdk from 'aws-cdk-lib';
+import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
+import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
+import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import * as ec2 from 'aws-cdk-lib/aws-ec2';
+import * as ecr from 'aws-cdk-lib/aws-ecr';
+import * as ecs from 'aws-cdk-lib/aws-ecs';
+import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as rds from 'aws-cdk-lib/aws-rds';
+import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
+import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import * as servicediscovery from 'aws-cdk-lib/aws-servicediscovery';
+import * as wafv2 from 'aws-cdk-lib/aws-wafv2';
+import type { Construct } from 'constructs';
+
+const currentDir = fileURLToPath(new URL('.', import.meta.url));
+
+export interface PrEnvironmentStackProps extends cdk.StackProps {
+  /** PR 编号，用于命名与查找独立资源。 */
+  prNumber: string;
+  /** 已推送到 ECR 的 Go 镜像标签（例如 pr-123-abc）。 */
+  imageTag: string;
+  /** 前端静态导出目录；默认 apps/app-view/out，测试可注入临时目录。 */
+  webAssetPath?: string;
+}
+
+/** 单 PR 独立环境：从 CloudFront 前端到 Lambda + WAF，再到 ALB/CloudMap/Fargate Go 服务与 Aurora。 */
+export class PrEnvironmentStack extends cdk.Stack {
+  public readonly apiFunction: nodejs.NodejsFunction;
+  public readonly loadBalancer: elbv2.ApplicationLoadBalancer;
+  public readonly database: rds.DatabaseCluster;
+  public readonly distribution: cloudfront.Distribution;
+
+  constructor(scope: Construct, id: string, props: PrEnvironmentStackProps) {
+    super(scope, id, props);
+    const { prNumber, imageTag } = props;
+
+    const vpc = ec2.Vpc.fromVpcAttributes(this, 'SharedVpc', {
+      vpcId: cdk.Fn.importValue('YdProfilesShared:VpcId'),
+      availabilityZones: ['ap-southeast-2a', 'ap-southeast-2b'],
+      publicSubnetIds: [
+        cdk.Fn.importValue('YdProfilesShared:PublicSubnet1'),
+        cdk.Fn.importValue('YdProfilesShared:PublicSubnet2'),
+      ],
+      privateSubnetIds: [
+        cdk.Fn.importValue('YdProfilesShared:PrivateSubnet1'),
+        cdk.Fn.importValue('YdProfilesShared:PrivateSubnet2'),
+      ],
+      isolatedSubnetIds: [
+        cdk.Fn.importValue('YdProfilesShared:IsolatedSubnet1'),
+        cdk.Fn.importValue('YdProfilesShared:IsolatedSubnet2'),
+      ],
+    });
+
+    const repository = ecr.Repository.fromRepositoryName(
+      this,
+      'GoServiceRepository',
+      cdk.Fn.importValue('YdProfilesShared:GoRepositoryName'),
+    );
+    const cluster = ecs.Cluster.fromClusterAttributes(this, 'GoServiceCluster', {
+      clusterName: cdk.Fn.importValue('YdProfilesShared:GoClusterName'),
+      vpc,
+    });
+    const namespace = servicediscovery.PrivateDnsNamespace.fromPrivateDnsNamespaceAttributes(
+      this,
+      'GoServiceNamespace',
+      {
+        namespaceId: cdk.Fn.importValue('YdProfilesShared:GoNamespaceId'),
+        namespaceArn: cdk.Fn.importValue('YdProfilesShared:GoNamespaceArn'),
+        namespaceName: cdk.Fn.importValue('YdProfilesShared:GoNamespaceName'),
+      },
+    );
+
+    const dbSecurityGroup = new ec2.SecurityGroup(this, 'DbSecurityGroup', {
+      vpc,
+      description: `PR ${prNumber} Aurora allows Go service port 5432 only`,
+      allowAllOutbound: false,
+    });
+    const goSecurityGroup = new ec2.SecurityGroup(this, 'GoServiceSecurityGroup', {
+      vpc,
+      description: `PR ${prNumber} Go Fargate service security group`,
+      allowAllOutbound: true,
+    });
+    const albSecurityGroup = new ec2.SecurityGroup(this, 'AlbSecurityGroup', {
+      vpc,
+      description: `PR ${prNumber} internal ALB allows Lambda port 80 only`,
+      allowAllOutbound: true,
+    });
+    const lambdaSecurityGroup = new ec2.SecurityGroup(this, 'LambdaSecurityGroup', {
+      vpc,
+      description: `PR ${prNumber} Lambda to ALB and internet egress`,
+      allowAllOutbound: true,
+    });
+    albSecurityGroup.addIngressRule(lambdaSecurityGroup, ec2.Port.tcp(80), 'Allow Lambda to internal ALB');
+    goSecurityGroup.addIngressRule(albSecurityGroup, ec2.Port.tcp(8080), 'Allow ALB to Go service');
+    dbSecurityGroup.addIngressRule(goSecurityGroup, ec2.Port.tcp(5432), 'Allow Go service to Aurora');
+
+    const database = new rds.DatabaseCluster(this, 'ProfilesDatabase', {
+      engine: rds.DatabaseClusterEngine.auroraPostgres({
+        version: rds.AuroraPostgresEngineVersion.VER_16_4,
+      }),
+      credentials: rds.Credentials.fromGeneratedSecret('postgres', {
+        secretName: `yd-profiles-pr-${prNumber}-db`,
+      }),
+      defaultDatabaseName: 'github_profiles',
+      vpc,
+      vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
+      securityGroups: [dbSecurityGroup],
+      serverlessV2MinCapacity: 0.5,
+      serverlessV2MaxCapacity: 2,
+      writer: rds.ClusterInstance.serverlessV2('Writer', { publiclyAccessible: false }),
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+    if (!database.secret) {
+      throw new Error('Aurora 集群缺少自动生成的凭据密钥');
+    }
+
+    const dbUserRef = ecs.Secret.fromSecretsManager(database.secret, 'username');
+    const dbPassRef = ecs.Secret.fromSecretsManager(database.secret, 'password');
+
+    const taskDefinition = new ecs.FargateTaskDefinition(this, 'GoServiceTaskDefinition', {
+      family: `yd-profiles-pr-${prNumber}-go`,
+      cpu: 256,
+      memoryLimitMiB: 512,
+    });
+    taskDefinition.addContainer('GoServiceContainer', {
+      containerName: 'go-service',
+      image: ecs.ContainerImage.fromEcrRepository(repository, imageTag),
+      portMappings: [{ containerPort: 8080, protocol: ecs.Protocol.TCP }],
+      environment: {
+        PORT: '8080',
+        DB_HOST: database.clusterEndpoint.hostname,
+        DB_PORT: '5432',
+        DB_NAME: 'github_profiles',
+        DB_SSL: 'true',
+        DB_SSL_MODE: 'verify-full',
+        AUTO_MIGRATE: 'true',
+      },
+      secrets: {
+        DB_USER: dbUserRef,
+        DB_PASSWORD: dbPassRef,
+      },
+      logging: ecs.LogDrivers.awsLogs({ streamPrefix: `yd-pr-${prNumber}-go` }),
+    });
+
+    const loadBalancer = new elbv2.ApplicationLoadBalancer(this, 'GoServiceAlb', {
+      vpc,
+      internetFacing: false,
+      securityGroup: albSecurityGroup,
+      vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
+      loadBalancerName: `yd-pr-${prNumber}-go-alb`,
+    });
+    const targetGroup = new elbv2.ApplicationTargetGroup(this, 'GoServiceTargetGroup', {
+      vpc,
+      port: 8080,
+      protocol: elbv2.ApplicationProtocol.HTTP,
+      targetType: elbv2.TargetType.IP,
+      healthCheck: {
+        path: '/healthz',
+        healthyHttpCodes: '200',
+        interval: cdk.Duration.seconds(30),
+        timeout: cdk.Duration.seconds(5),
+      },
+      deregistrationDelay: cdk.Duration.seconds(15),
+    });
+    loadBalancer.addListener('HttpListener', {
+      port: 80,
+      protocol: elbv2.ApplicationProtocol.HTTP,
+      defaultTargetGroups: [targetGroup],
+    });
+
+    const goService = new ecs.FargateService(this, 'GoService', {
+      cluster,
+      taskDefinition,
+      serviceName: `yd-pr-${prNumber}-go-service`,
+      desiredCount: 1,
+      assignPublicIp: false,
+      vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
+      securityGroups: [goSecurityGroup],
+      cloudMapOptions: {
+        name: 'go-service',
+        cloudMapNamespace: namespace,
+        dnsRecordType: servicediscovery.DnsRecordType.A,
+        dnsTtl: cdk.Duration.seconds(30),
+      },
+      circuitBreaker: { rollback: true },
+      minHealthyPercent: 50,
+      maxHealthyPercent: 200,
+    });
+    goService.attachToApplicationTargetGroup(targetGroup);
+
+    const adminKeySecret = new secretsmanager.Secret(this, 'AdminApiKeySecret', {
+      secretName: `yd-profiles-pr-${prNumber}-admin-key`,
+      description: `PR ${prNumber} 写入接口 X-Admin-Key 密钥`,
+      generateSecretString: {
+        secretStringTemplate: JSON.stringify({ username: 'admin' }),
+        generateStringKey: 'key',
+        passwordLength: 32,
+        excludePunctuation: true,
+      },
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const adminKey = adminKeySecret.secretValueFromJson('key').unsafeUnwrap();
+    const apiFunction = new nodejs.NodejsFunction(this, 'ProfilesApiFunction', {
+      functionName: `yd-profiles-pr-${prNumber}-api`,
+      description: `PR ${prNumber} GitHub 人员 API：经内部 ALB 读取 Go 数据服务`,
+      runtime: lambda.Runtime.NODEJS_22_X,
+      entry: join(currentDir, '../../../apps/server/src/handler.ts'),
+      handler: 'handler',
+      depsLockFilePath: join(currentDir, '../../../apps/server/package-lock.json'),
+      vpc,
+      vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
+      securityGroups: [lambdaSecurityGroup],
+      environment: {
+        GO_SERVICE_URL: `http://${loadBalancer.loadBalancerDnsName}`,
+        ADMIN_API_KEY: adminKey,
+        CORS_ORIGIN: '*',
+      },
+      bundling: {
+        minify: false,
+        sourceMap: false,
+        externalModules: ['pg-native'],
+      },
+      timeout: cdk.Duration.seconds(30),
+      memorySize: 256,
+    });
+
+    const httpApi = new apigwv2.HttpApi(this, 'ProfilesHttpApi', {
+      apiName: `yd-profiles-pr-${prNumber}-http`,
+      corsPreflight: {
+        allowOrigins: ['*'],
+        allowHeaders: ['Content-Type', 'X-Admin-Key'],
+        allowMethods: [apigwv2.CorsHttpMethod.ANY],
+      },
+    });
+    const integration = new HttpLambdaIntegration('ProfilesIntegration', apiFunction);
+    httpApi.addRoutes({
+      path: '/{proxy+}',
+      methods: [apigwv2.HttpMethod.ANY],
+      integration,
+    });
+    httpApi.addRoutes({
+      path: '/',
+      methods: [apigwv2.HttpMethod.ANY],
+      integration,
+    });
+
+    const wafMetrics = `ydProfilesPr${prNumber}Waf`;
+    const webAcl = new wafv2.CfnWebACL(this, 'ProfilesWebAcl', {
+      name: `yd-profiles-pr-${prNumber}-waf`,
+      scope: 'REGIONAL',
+      defaultAction: { allow: {} },
+      visibilityConfig: {
+        cloudWatchMetricsEnabled: true,
+        metricName: wafMetrics,
+        sampledRequestsEnabled: true,
+      },
+      rules: [
+        {
+          name: 'AWSManagedRulesCommonRuleSet',
+          priority: 1,
+          overrideAction: { none: {} },
+          statement: {
+            managedRuleGroupStatement: {
+              name: 'AWSManagedRulesCommonRuleSet',
+              vendorName: 'AWS',
+            },
+          },
+          visibilityConfig: {
+            cloudWatchMetricsEnabled: true,
+            metricName: `${wafMetrics}Common`,
+            sampledRequestsEnabled: true,
+          },
+        },
+        {
+          name: 'RateLimitPerIp',
+          priority: 2,
+          action: { block: {} },
+          statement: {
+            rateBasedStatement: {
+              aggregateKeyType: 'IP',
+              limit: 2000,
+            },
+          },
+          visibilityConfig: {
+            cloudWatchMetricsEnabled: true,
+            metricName: `${wafMetrics}Rate`,
+            sampledRequestsEnabled: true,
+          },
+        },
+      ],
+    });
+    new wafv2.CfnWebACLAssociation(this, 'ProfilesWebAclAssociation', {
+      resourceArn: `arn:${this.partition}:apigateway:${this.region}::/apis/${httpApi.apiId}/stages/$default`,
+      webAclArn: webAcl.attrArn,
+    });
+
+    const webBucket = new s3.Bucket(this, 'WebBucket', {
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+    });
+
+    const distribution = new cloudfront.Distribution(this, 'WebDistribution', {
+      comment: `yd-profiles-pr-${prNumber} 前端与 /api 转发`,
+      defaultRootObject: 'index.html',
+      defaultBehavior: {
+        origin: origins.S3BucketOrigin.withOriginAccessControl(webBucket),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+        compress: true,
+      },
+      additionalBehaviors: {
+        '/api/*': {
+          origin: new origins.HttpOrigin(
+            `${httpApi.apiId}.execute-api.${this.region}.amazonaws.com`,
+            { protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY },
+          ),
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+          compress: true,
+        },
+      },
+      errorResponses: [
+        { httpStatus: 403, responseHttpStatus: 200, responsePagePath: '/index.html' },
+        { httpStatus: 404, responseHttpStatus: 200, responsePagePath: '/index.html' },
+      ],
+    });
+
+    const webAssetPath = props.webAssetPath ?? join(currentDir, '../../../apps/app-view/out');
+    new s3deploy.BucketDeployment(this, 'DeployWeb', {
+      sources: [s3deploy.Source.asset(webAssetPath)],
+      destinationBucket: webBucket,
+      distribution,
+      distributionPaths: ['/*'],
+      prune: true,
+    });
+
+    this.apiFunction = apiFunction;
+    this.loadBalancer = loadBalancer;
+    this.database = database;
+    this.distribution = distribution;
+
+    new cdk.CfnOutput(this, 'CloudFrontUrl', { value: `https://${distribution.distributionDomainName}` });
+    new cdk.CfnOutput(this, 'HttpApiUrl', { value: httpApi.apiEndpoint });
+    new cdk.CfnOutput(this, 'GoServiceAlbDns', { value: loadBalancer.loadBalancerDnsName });
+    new cdk.CfnOutput(this, 'GoServiceRepositoryUri', { value: repository.repositoryUri });
+    new cdk.CfnOutput(this, 'AdminApiKeySecretName', { value: adminKeySecret.secretName });
+    new cdk.CfnOutput(this, 'DatabaseEndpoint', { value: database.clusterEndpoint.hostname });
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "yd-profiles-cdk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GitHub 人员管理系统单 PR 环境 CDK 应用（ALB/CloudMap/ECS Fargate/ECR/Lambda/WAF/S3+CloudFront）",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "synth": "cdk synth --quiet",
+    "check": "node scripts/check.mjs"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.24.2",
+    "tsx": "^4.23.16",
+    "typescript": "^5.7.2"
+  }
+}

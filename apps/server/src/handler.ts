@@ -1,6 +1,7 @@
 import { buildHttpResponse, createApp, type App } from './app.ts';
 import { loadConfig, type AppConfig } from './config.ts';
 import { createGitHubClient } from './github.ts';
+import { HttpProfileRepository } from './http-repository.ts';
 import {
   InMemoryProfileRepository,
   PgProfileRepository,
@@ -62,7 +63,9 @@ async function createRuntime(): Promise<Runtime> {
     token: config.githubToken,
   });
   let repository: ProfileRepository;
-  if (config.dbHost) {
+  if (config.goServiceUrl) {
+    repository = new HttpProfileRepository({ baseUrl: config.goServiceUrl });
+  } else if (config.dbHost) {
     const pool = await createPgPoolAsync(config, (error) => {
       lambdaLogger.error('PostgreSQL 连接池异常', { message: error.message });
     });
@@ -71,7 +74,7 @@ async function createRuntime(): Promise<Runtime> {
     lambdaLogger.error('已显式启用 ALLOW_MEMORY_STORE，Lambda 使用内存仓储（仅用于调试，重启即丢失数据）');
     repository = new InMemoryProfileRepository();
   } else {
-    lambdaLogger.error('未配置 DB_HOST，拒绝数据读写请求；如仅调试可显式设置 ALLOW_MEMORY_STORE=true');
+    lambdaLogger.error('未配置 GO_SERVICE_URL 或 DB_HOST，拒绝数据读写请求；如仅调试可显式设置 ALLOW_MEMORY_STORE=true');
     repository = createUnavailableRepository('数据库未配置，服务暂不可用');
   }
   const app = createApp({
@@ -80,8 +83,8 @@ async function createRuntime(): Promise<Runtime> {
     corsOrigin: config.corsOrigin,
     logger: lambdaLogger,
     writeKey: config.writeKey,
-    // 配置数据库（正式部署）时强制写操作鉴权；内存调试模式可匿名写入便于本地联调。
-    writeAuthRequired: Boolean(config.dbHost),
+    // 配置 Go 数据服务或数据库（正式部署）时强制写操作鉴权；内存调试模式可匿名写入便于本地联调。
+    writeAuthRequired: Boolean(config.goServiceUrl || config.dbHost),
   });
   return { app, config };
 }

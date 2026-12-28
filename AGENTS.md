@@ -4,10 +4,11 @@
 
 GitHub 人员信息管理系统：搜索 GitHub 用户名、查看公开信息、加入数据库、修改（备注/标签）、删除、展示。
 
-- `apps/server`：TypeScript Lambda API（`app → server`），Aurora Serverless v2 PostgreSQL，经 NAT/IGW 出网访问 GitHub。
-- `apps/app-view`：Next.js（`output: 'export'`）前端，部署到 S3 + CloudFront（即 `app-view` 模块）。
+- `apps/server`：TypeScript Lambda API（`app → server`），生产通过 `GO_SERVICE_URL` 经内部 ALB 调用 Go 数据服务，保留 `DB_HOST` → Aurora PostgreSQL 回退；经 NAT/IGW 出网访问 GitHub。
+- `apps/go-service`：Go HTTP 数据服务（`/profiles` 读写/Aurora、`/healthz`、`AUTO_MIGRATE`），部署到 ECS Fargate + ALB/CloudMap，镜像经 ECR。
+- `apps/app-view`：Next.js（`output: 'export'`）前端，部署到 S3 + CloudFront；生产默认 `NEXT_PUBLIC_API_BASE_URL=/api`，由 CloudFront `/api/*` 转发到 Lambda。
 - `apps/android`：Kotlin + Jetpack Compose Android 应用，展示已入库人员。
-- `infra/`、`.github/workflows/`、`ci/`：AWS 部署手册、GitHub Actions、校验脚本；实网资源部署在 `ap-southeast-2`（账号 SCP 仅允许该区域）。
+- `infra/`、`.github/workflows/`、`ci/`：AWS 部署手册、CDK 单 PR 环境（`infra/cdk`）、SAM 生产灰度（`infra/sam`）、GitHub Actions、校验脚本；实网资源部署在 `ap-southeast-2`（账号 SCP 仅允许该区域）。
 - 根目录的 `workflow.mjs`、`scripts/`、`web/`、`docs/`、`test/` 属于 yd-workflow 工作流引擎本身，业务开发不要修改。
 
 ## 共享契约
@@ -21,9 +22,15 @@ GitHub 人员信息管理系统：搜索 GitHub 用户名、查看公开信息�
 npm --prefix apps/server test             # 需要 Node 22（原生运行 .ts）
 node apps/server/node_modules/typescript/bin/tsc -p apps/server/tsconfig.json
 
+# Go 数据服务（需要 Go 1.23+）
+node apps/go-service/scripts/check.mjs
+
 # 前端
 npm --prefix apps/app-view run test
 npm --prefix apps/app-view run build
+
+# CDK 单 PR 环境（需要 Node 22 + Docker，测试覆盖 synth）
+node infra/cdk/scripts/check.mjs
 
 # Android（本机工具链：JDK 17 + Gradle 8.9 + Android SDK 35）
 # 设置 JAVA_HOME、ANDROID_HOME、GRADLE_HOME 后：

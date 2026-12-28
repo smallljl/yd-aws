@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { after, before, describe, test } from 'node:test';
+import { App } from 'aws-cdk-lib';
+import { Match, Template } from 'aws-cdk-lib/assertions';
+import { PrEnvironmentStack } from '../lib/pr-environment-stack.js';
+import { SharedStack } from '../lib/shared-stack.js';
+
+const env = { account: '123456789012', region: 'ap-southeast-2' };
+let assetDir = '';
+let shared: Template;
+let pr: Template;
+
+before(() => {
+  assetDir = mkdtempSync(join(tmpdir(), 'yd-cdk-test-'));
+  writeFileSync(join(assetDir, 'index.html'), '<!doctype html><title>app-view</title>');
+  const app = new App({ context: { githubOwner: 'test-owner', githubRepo: 'test-repo' } });
+  const sharedStack = new SharedStack(app, 'YdProfilesShared', { env });
+  const prStack = new PrEnvironmentStack(app, 'YdProfilesPr7', {
+    env,
+    prNumber: '7',
+    imageTag: 'pr-7-abc123',
+    webAssetPath: assetDir,
+  });
+  shared = Template.fromStack(sharedStack);
+  pr = Template.fromStack(prStack);
+});
+
+after(() => {
+  rmSync(assetDir, { recursive: true, force: true });
+});
+
+describe('共享栈 YdProfilesShared', () => {
+  test('包含共享 VPC、ECR、ECS 集群与 CloudMap 私有命名空间', () => {
+    shared.resourceCountIs('AWS::EC2::VPC', 1);
+    shared.resourceCountIs('AWS::ECR::Repository', 1);
+    shared.resourceCountIs('AWS::ECS::Cluster', 1);
+    shared.resourceCountIs('AWS::ServiceDiscovery::PrivateDnsNamespace', 1);
+    shared.hasResourceProperties('AWS::ECR::Repository', {
+      RepositoryName: 'yd-go-service',
+      LifecyclePolicy: Match.objectLike({ LifecyclePolicyText: Match.anyValue() }),
+    });
+    const namespaces = shared.findResources('AWS::ServiceDiscovery::PrivateDnsNamespace');
+    assert.match(JSON.stringify(namespaces), /yd-go\.internal/);
+  });
+
+  test('CodeBuild 项目开启 Docker 特权并指向 pr-env buildspec', () => {
+    shared.hasResourceProperties('AWS::CodeBuild::Project', {
+      Name: 'yd-profiles-pr-env',
+      Source: Match.objectLike({
+        Type: 'GITHUB',
+        Location: 'https://github.com/test-owner/test-repo.git',
+        BuildSpec: 'infra/cdk/buildspec/pr-env.yml',
+      }),
+      Environment: Match.objectLike({ PrivilegedMode: true }),
+    });
+    const outputs = shared.toJSON().Outputs as Record<string, { Export?: { Name?: string } }>;
+    const exports = Object.values(outputs).map((item) => item.Export?.Name);
+    for (const name of [
+      'YdProfilesShared:VpcId',
+      'YdProfilesShared:PrivateSubnet1',
+      'YdProfilesShared:PrivateSubnet2',
+      'YdProfilesShared:IsolatedSubnet1',
+      'YdProfilesShared:IsolatedSubnet2',
+      'YdProfilesShared:GoRepositoryName',
+      'YdProfilesShared:GoClusterName',
+      'YdProfilesShared:GoNamespaceId',
+      'YdProfilesShared:GoNamespaceArn',
+      'YdProfilesShared:GoNamespaceName',
+    ]) {
+      assert.ok(exports.includes(name), `缺少共享栈导出 ${name}`);
+    }
+  });
+});
+
+describe('单 PR 栈 YdProfilesPr7', () => {
+  test('Aurora Serverless v2 与 Go Fargate 服务位于私有子网', () => {
+    pr.hasResourceProperties('AWS::RDS::DBCluster', {
+      Engine: 'aurora-postgresql',
+      DatabaseName: 'github_profiles',
+      ServerlessV2ScalingConfiguration: { MinCapacity: 0.5, MaxCapacity: 2 },
+    });
+    pr.hasResource('AWS::RDS::DBInstance', {});
+    pr.hasResourceProperties('AWS::ECS::TaskDefinition', {
+      RequiresCompatibilities: ['FARGATE'],
+      Cpu: '256',
+      Memory: '512',
+    });
+    const taskDefinitions = pr.findResources('AWS::ECS::TaskDefinition');
+    const taskJson = JSON.stringify(taskDefinitions);
+    assert.match(taskJson, /YdProfilesShared:GoRepositoryName/);
+    assert.match(taskJson, /pr-7-abc123/);
+    assert.match(taskJson, /DB_HOST/);
+    assert.match(taskJson, /DB_PASSWORD/);
+    assert.match(taskJson, /AUTO_MIGRATE/);
+    assert.match(taskJson, /8080/);
+
+    pr.hasResourceProperties('AWS::ECS::Service', {
+      LaunchType: 'FARGATE',
+      DesiredCount: 1,
+      NetworkConfiguration: Match.objectLike({
+        AwsvpcConfiguration: Match.objectLike({ AssignPublicIp: 'DISABLED' }),
+      }),
+    });
+    const services = pr.findResources('AWS::ECS::Service');
+    assert.match(JSON.stringify(services), /"ServiceRegistries"/);
+    assert.match(JSON.stringify(services), /"LoadBalancers"/);
+  });
+
+  test('内部 ALB 仅允许 Lambda 安全组访问并检查 /healthz', () => {
+    pr.hasResourceProperties('AWS::ElasticLoadBalancingV2::LoadBalancer', {
+      Scheme: 'internal',
+      Type: 'application',
+    });
+    pr.hasResourceProperties('AWS::ElasticLoadBalancingV2::TargetGroup', {
+      TargetType: 'ip',
+      Port: 8080,
+      HealthCheckPath: '/healthz',
+    });
+    pr.hasResourceProperties('AWS::ElasticLoadBalancingV2::Listener', {
+      Port: 80,
+      Protocol: 'HTTP',
+    });
+    const ingresses = pr.findResources('AWS::EC2::SecurityGroupIngress');
+    const ingressJson = JSON.stringify(ingresses);
+    assert.match(ingressJson, /"FromPort":80/);
+    assert.match(ingressJson, /"FromPort":8080/);
+    assert.match(ingressJson, /"FromPort":5432/);
+    const groups = pr.findResources('AWS::EC2::SecurityGroup');
+    assert.match(JSON.stringify(groups), /PR 7 Aurora allows Go service port 5432 only/);
+  });
+
+  test('Lambda 注入 GO_SERVICE_URL 与 ADMIN_API_KEY 并位于私有子网', () => {
+    pr.hasResourceProperties('AWS::Lambda::Function', {
+      Runtime: 'nodejs22.x',
+      Handler: 'index.handler',
+      Environment: Match.objectLike({
+        Variables: Match.objectLike({
+          GO_SERVICE_URL: Match.anyValue(),
+          CORS_ORIGIN: '*',
+        }),
+      }),
+      VpcConfig: Match.objectLike({
+        SubnetIds: Match.anyValue(),
+        SecurityGroupIds: Match.anyValue(),
+      }),
+    });
+    const functions = pr.findResources('AWS::Lambda::Function');
+    const json = JSON.stringify(functions);
+    assert.match(json, /"http:\/\/"/);
+    assert.match(json, /GoServiceAlb.*DNSName/);
+    assert.match(json, /"ADMIN_API_KEY"/);
+    assert.match(json, /resolve:secretsmanager/);
+  });
+
+  test('API Gateway 关联 WAF CommonRuleSet 与限流规则', () => {
+    pr.hasResource('AWS::ApiGatewayV2::Api', {});
+    const webAcls = pr.findResources('AWS::WAFv2::WebACL');
+    assert.equal(Object.keys(webAcls).length, 1);
+    const wafJson = JSON.stringify(webAcls);
+    assert.match(wafJson, /AWSManagedRulesCommonRuleSet/);
+    assert.match(wafJson, /RateLimitPerIp/);
+    assert.match(wafJson, /"Limit":2000/);
+    assert.match(wafJson, /"Scope":"REGIONAL"/);
+    const associations = pr.findResources('AWS::WAFv2::WebACLAssociation');
+    assert.equal(Object.keys(associations).length, 1);
+    assert.match(JSON.stringify(associations), /\/apis\/.*\/stages\/\$default/);
+  });
+
+  test('S3 + CloudFront OAC 托管静态站点并将 /api/* 转发到 API Gateway', () => {
+    pr.hasResourceProperties('AWS::S3::Bucket', {
+      PublicAccessBlockConfiguration: Match.objectLike({
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      }),
+    });
+    pr.hasResource('Custom::CDKBucketDeployment', {});
+    const distributions = pr.findResources('AWS::CloudFront::Distribution');
+    assert.equal(Object.keys(distributions).length, 1);
+    const distributionJson = JSON.stringify(distributions);
+    assert.match(distributionJson, /"PathPattern":"\/api\/\*"/);
+    assert.match(distributionJson, /"DefaultRootObject":"index.html"/);
+    assert.match(distributionJson, /"OriginAccessControlId"/);
+    assert.match(distributionJson, /execute-api/);
+  });
+});
+
+describe('CodeBuild buildspec pr-env.yml', () => {
+  const buildspec = readFileSync(
+    fileURLToPath(new URL('../buildspec/pr-env.yml', import.meta.url)),
+    'utf8',
+  );
+
+  test('包含 install/测试/Docker/ECR/前端/CDK 部署与销毁步骤', () => {
+    for (const keyword of [
+      'version: 0.2',
+      'nodejs: 22',
+      'golang: 1.23',
+      'node apps/go-service/scripts/check.mjs',
+      'node apps/server/scripts/check.mjs',
+      'node apps/app-view/scripts/check.mjs',
+      'node ci/check-infra.mjs',
+      'aws ecr get-login-password',
+      'docker build',
+      'docker push',
+      'NEXT_PUBLIC_API_BASE_URL=/api',
+      'cdk deploy YdProfilesShared',
+      'cdk deploy "YdProfilesPr${PR_NUMBER}"',
+      'cdk destroy "YdProfilesPr${PR_NUMBER}"',
+      'ACTION',
+    ]) {
+      assert.ok(buildspec.includes(keyword), `buildspec 缺少: ${keyword}`);
+    }
+  });
+});

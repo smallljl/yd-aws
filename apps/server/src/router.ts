@@ -29,12 +29,18 @@ export function parsePath(path: string): string[] {
     });
 }
 
+/** 去掉 CloudFront `/api/*` 转发带来的可选前缀，`/api` 本身视为根路径。 */
+export function stripApiPrefix(path: string): string {
+  const normalized = path.replace(/^\/api(?=\/|\?|$)/, '');
+  return normalized || '/';
+}
+
 /** 按共享契约匹配方法 + 路径；未知组合返回 null。 */
 export function matchRoute(method: string, path: string): RouteMatch | null {
   const upperMethod = method.toUpperCase();
   if (upperMethod === 'OPTIONS') return { name: 'options' };
 
-  const segments = parsePath(path);
+  const segments = parsePath(stripApiPrefix(path));
   if (segments.length === 3 && segments[0] === 'github' && segments[1] === 'users') {
     if (upperMethod !== 'GET') return null;
     return { name: 'githubUser', username: segments[2] as string };

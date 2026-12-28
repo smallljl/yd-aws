@@ -11,6 +11,8 @@ export interface AppConfig {
   dbSslCa: string | undefined;
   /** 仅显式开启时允许 Lambda 使用内存仓储（默认拒绝写入）。 */
   allowMemoryStore: boolean;
+  /** Go 内部数据服务基地址；配置后 Lambda 优先通过它读写数据库。 */
+  goServiceUrl: string | undefined;
   githubToken: string | undefined;
   githubApiBaseUrl: string;
   corsOrigin: string;
@@ -36,6 +38,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     dbSsl: env.DB_SSL !== 'false',
     dbSslCa: env['DB_SSL_CA']?.trim() || undefined,
     allowMemoryStore: env.ALLOW_MEMORY_STORE === 'true',
+    goServiceUrl: env.GO_SERVICE_URL?.trim().replace(/\/+$/, '') || undefined,
     githubToken: env.GITHUB_TOKEN?.trim() || undefined,
     githubApiBaseUrl: env.GITHUB_API_BASE_URL?.trim().replace(/\/+$/, '') || 'https://api.github.com',
     corsOrigin: env.CORS_ORIGIN?.trim() || '*',

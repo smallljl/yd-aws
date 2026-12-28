@@ -1,0 +1,42 @@
+version: 0.2
+
+# 单 PR 环境 CodeBuild：测试 -> Docker 构建推送 ECR -> 前端构建 -> CDK 部署/销毁。
+# 通过 start-build 覆盖 ACTION（deploy|destroy）、PR_NUMBER、IMAGE_TAG。
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+      golang: 1.23
+    commands:
+      - npm ci --prefix apps/server
+      - npm ci --prefix apps/app-view
+      - npm ci --prefix infra/cdk
+      - npm install -g aws-cdk@2
+      - cd apps/go-service && go mod download && cd ../..
+  pre_build:
+    commands:
+      - node apps/go-service/scripts/check.mjs
+      - node apps/server/scripts/check.mjs
+      - node apps/app-view/scripts/check.mjs
+      - node ci/check-infra.mjs
+      - |
+        if [ "$ACTION" != "destroy" ]; then
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
+          docker build -t "${REGISTRY}/yd-go-service:${IMAGE_TAG}" apps/go-service
+          docker push "${REGISTRY}/yd-go-service:${IMAGE_TAG}"
+        fi
+  build:
+    commands:
+      - |
+        if [ "$ACTION" = "destroy" ]; then
+          cd infra/cdk
+          npx cdk destroy "YdProfilesPr${PR_NUMBER}" --force --context prNumber="${PR_NUMBER}" --context imageTag="${IMAGE_TAG}"
+        else
+          NEXT_PUBLIC_API_BASE_URL=/api npm --prefix apps/app-view run build
+          cd infra/cdk
+          npx cdk deploy YdProfilesShared --require-approval never --context githubOwner="${GITHUB_OWNER:-yd-org}" --context githubRepo="${GITHUB_REPO:-yd-aws}"
+          npx cdk deploy "YdProfilesPr${PR_NUMBER}" --require-approval never --context prNumber="${PR_NUMBER}" --context imageTag="${IMAGE_TAG}"
+        fi
