@@ -8,6 +8,7 @@ dist/
 apps/app-view/.next/
 apps/app-view/out/
 apps/app-view/next-env.d.ts
+*.tsbuildinfo
 apps/android/.gradle/
 apps/android/.kotlin/
 apps/android/build/
