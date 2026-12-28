@@ -4,7 +4,7 @@
 
 | 功能 | 模块 | 依赖 | 状态 | 文档 |
 | --- | --- | --- | --- | --- |
-| `backend-api` | `apps/server`（Lambda + Aurora） | — | 进行中（T-SRV-01 完成） | [任务](features/backend-api/tasks.md) · [验收](features/backend-api/requirements.md) · [设计](features/backend-api/design.md) |
+| `backend-api` | `apps/server`（Lambda + Aurora） | — | 进行中（T-SRV-01~03 完成） | [任务](features/backend-api/tasks.md) · [验收](features/backend-api/requirements.md) · [设计](features/backend-api/design.md) |
 | `web-console` | `apps/app-view`（Next.js 静态站点 → CloudFront） | backend-api | 待开始 | [任务](features/web-console/tasks.md) · [验收](features/web-console/requirements.md) · [设计](features/web-console/design.md) |
 | `android-app` | `apps/android`（Kotlin + Compose） | backend-api | 待开始 | [任务](features/android-app/tasks.md) · [验收](features/android-app/requirements.md) · [设计](features/android-app/design.md) |
 | `aws-deploy` | `infra/`、`.github/workflows/`、`ci/`（控制台部署与 CI/CD） | backend-api、web-console、android-app | 待开始 | [任务](features/aws-deploy/tasks.md) · [验收](features/aws-deploy/requirements.md) · [设计](features/aws-deploy/design.md) |

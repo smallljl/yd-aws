@@ -7,6 +7,10 @@ export interface AppConfig {
   dbUser: string;
   dbPassword: string;
   dbSsl: boolean;
+  /** 可选自定义 CA 证书（PEM 文本）；为空时使用 Node 系统信任链并校验证书与主机名。 */
+  dbSslCa: string | undefined;
+  /** 仅显式开启时允许 Lambda 使用内存仓储（默认拒绝写入）。 */
+  allowMemoryStore: boolean;
   githubToken: string | undefined;
   githubApiBaseUrl: string;
   corsOrigin: string;
@@ -28,6 +32,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     dbUser: env.DB_USER?.trim() || 'postgres',
     dbPassword: env['DB_PASSWORD'] ?? '',
     dbSsl: env.DB_SSL !== 'false',
+    dbSslCa: env['DB_SSL_CA']?.trim() || undefined,
+    allowMemoryStore: env.ALLOW_MEMORY_STORE === 'true',
     githubToken: env.GITHUB_TOKEN?.trim() || undefined,
     githubApiBaseUrl: env.GITHUB_API_BASE_URL?.trim().replace(/\/+$/, '') || 'https://api.github.com',
     corsOrigin: env.CORS_ORIGIN?.trim() || '*',

@@ -1,0 +1,157 @@
+import type { GitHubClient } from './github.ts';
+import type { ProfileRepository } from './repository.ts';
+import { matchRoute } from './router.ts';
+import {
+  ApiError,
+  type HttpRequest,
+  type HttpResponse,
+  type Logger,
+  type ProfilePatch,
+} from './types.ts';
+import { validateProfileUpdate, validateUsername } from './validation.ts';
+
+export interface AppDependencies {
+  repository: ProfileRepository;
+  github: GitHubClient;
+  corsOrigin?: string;
+  logger?: Logger;
+}
+
+export interface App {
+  handle(request: HttpRequest): Promise<HttpResponse>;
+  readonly corsOrigin: string;
+}
+
+export interface SerializedResponse {
+  statusCode: number;
+  headers: Record<string, string>;
+  body: string;
+}
+
+const defaultLogger: Logger = {
+  info: (message, meta) => console.info(message, meta ?? ''),
+  error: (message, meta) => console.error(message, meta ?? ''),
+};
+
+function parseJsonBody(body: string | null): unknown {
+  if (body === null || body.trim() === '') {
+    throw new ApiError(400, 'INVALID_JSON', '请求体不能为空');
+  }
+  try {
+    return JSON.parse(body);
+  } catch {
+    throw new ApiError(400, 'INVALID_JSON', '请求体不是有效的 JSON');
+  }
+}
+
+function requireUsername(raw: unknown): string {
+  const result = validateUsername(raw);
+  if (!result.ok) throw new ApiError(400, 'INVALID_USERNAME', result.message);
+  return result.value;
+}
+
+/** 创建纯依赖注入的应用；不直接依赖 AWS、pg 或真实 GitHub。 */
+export function createApp(deps: AppDependencies): App {
+  const { repository, github } = deps;
+  const corsOrigin = deps.corsOrigin ?? '*';
+  const logger = deps.logger ?? defaultLogger;
+
+  async function route(request: HttpRequest): Promise<HttpResponse> {
+    const match = matchRoute(request.method, request.path);
+    if (!match) {
+      throw new ApiError(404, 'NOT_FOUND', '接口不存在');
+    }
+
+    switch (match.name) {
+      case 'options':
+        return { statusCode: 204 };
+
+      case 'githubUser': {
+        const username = requireUsername(match.username);
+        const profile = await github.fetchUser(username);
+        return { statusCode: 200, body: { profile } };
+      }
+
+      case 'addProfile': {
+        const payload = parseJsonBody(request.body);
+        const rawUsername =
+          payload !== null && typeof payload === 'object' && !Array.isArray(payload)
+            ? (payload as Record<string, unknown>).username
+            : undefined;
+        const username = requireUsername(rawUsername);
+        const githubProfile = await github.fetchUser(username);
+        const result = await repository.upsertFromGithub(githubProfile);
+        return { statusCode: result.created ? 201 : 200, body: { profile: result.profile } };
+      }
+
+      case 'listProfiles': {
+        const items = await repository.list();
+        return { statusCode: 200, body: { items } };
+      }
+
+      case 'getProfile': {
+        const username = requireUsername(match.username);
+        const profile = await repository.findByUsername(username);
+        if (!profile) throw new ApiError(404, 'PROFILE_NOT_FOUND', '人员信息不存在');
+        return { statusCode: 200, body: { profile } };
+      }
+
+      case 'updateProfile': {
+        const username = requireUsername(match.username);
+        const payload = parseJsonBody(request.body);
+        const parsed = validateProfileUpdate(payload);
+        if (!parsed.ok) throw new ApiError(400, 'VALIDATION_ERROR', parsed.message);
+        const profile = await repository.updateLocal(username, parsed.value as ProfilePatch);
+        if (!profile) throw new ApiError(404, 'PROFILE_NOT_FOUND', '人员信息不存在');
+        return { statusCode: 200, body: { profile } };
+      }
+
+      case 'deleteProfile': {
+        const username = requireUsername(match.username);
+        const deleted = await repository.deleteByUsername(username);
+        if (!deleted) throw new ApiError(404, 'PROFILE_NOT_FOUND', '人员信息不存在');
+        return { statusCode: 204 };
+      }
+    }
+  }
+
+  return {
+    corsOrigin,
+    async handle(request: HttpRequest): Promise<HttpResponse> {
+      try {
+        return await route(request);
+      } catch (error) {
+        if (error instanceof ApiError) {
+          return {
+            statusCode: error.statusCode,
+            body: { error: error.code, message: error.message },
+          };
+        }
+        logger.error('未处理的服务端异常', {
+          method: request.method,
+          path: request.path,
+          message: error instanceof Error ? error.message : String(error),
+        });
+        return {
+          statusCode: 500,
+          body: { error: 'INTERNAL_ERROR', message: '服务器内部错误' },
+        };
+      }
+    },
+  };
+}
+
+/** 附加 CORS 头并序列化 JSON 响应；204 不输出响应体与 Content-Type。 */
+export function buildHttpResponse(result: HttpResponse, corsOrigin: string): SerializedResponse {
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Origin': corsOrigin,
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
+    'Cache-Control': 'no-store',
+  };
+  if (result.statusCode === 204 || result.body === undefined) {
+    return { statusCode: result.statusCode, headers, body: '' };
+  }
+  headers['Content-Type'] = 'application/json; charset=utf-8';
+  return { statusCode: result.statusCode, headers, body: JSON.stringify(result.body) };
+}

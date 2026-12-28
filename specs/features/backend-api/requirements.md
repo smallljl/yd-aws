@@ -38,8 +38,9 @@
 ## AC-SRV-05 本地开发服务
 
 - `local-server.ts` 启动 `node:http` 服务（`PORT` 默认 3000），复用 `createApp`。
-- 配置了 `DB_HOST` 时使用 `PgProfileRepository`，否则使用内存仓储并在启动日志中明确提示（便于本地联调 UI）。
-- `scripts/build.mjs` 用 esbuild 把 `handler.ts` 打包为 `dist/handler.mjs`（Node 20、ESM、external `pg`）。
+- 配置了 `DB_HOST` 时使用 `PgProfileRepository`，否则使用内存仓储并在启动日志中明确提示（便于本地联调 UI）；Lambda 入口未配置 `DB_HOST` 时默认拒绝数据读写返回带 CORS 的 500 `INTERNAL_ERROR`，仅 `ALLOW_MEMORY_STORE=true` 时允许内存仓储（避免假成功与数据丢失）。
+- PostgreSQL 连接池默认开启证书与主机名校验（可选 `DB_SSL_CA`），并注册 `error` 事件监听防止空闲连接异常终止进程。
+- `scripts/build.mjs` 用 esbuild 把 `handler.ts` 打包为 `dist/handler.mjs`（Node 20、ESM，包含 `pg` 等运行依赖，仅 `pg-native` 保持 external）。
 
 ## AC-SRV-06 测试与检查
 

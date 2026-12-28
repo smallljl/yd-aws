@@ -11,6 +11,8 @@ test('loadConfig 提供设计默认值', () => {
     dbUser: 'postgres',
     dbPassword: '',
     dbSsl: true,
+    dbSslCa: undefined,
+    allowMemoryStore: false,
     githubToken: undefined,
     githubApiBaseUrl: 'https://api.github.com',
     corsOrigin: '*',
@@ -26,6 +28,8 @@ test('loadConfig 读取覆盖值并校验非法端口', () => {
     DB_USER: 'app',
     DB_PASSWORD: 'pw',
     DB_SSL: 'false',
+    DB_SSL_CA: '-----FAKE CA-----',
+    ALLOW_MEMORY_STORE: 'true',
     GITHUB_TOKEN: 'token',
     GITHUB_API_BASE_URL: 'https://github.example.test///',
     CORS_ORIGIN: 'https://app.example.test',
@@ -37,6 +41,8 @@ test('loadConfig 读取覆盖值并校验非法端口', () => {
   assert.equal(config.dbUser, 'app');
   assert.equal(config.dbPassword, 'pw');
   assert.equal(config.dbSsl, false);
+  assert.equal(config.dbSslCa, '-----FAKE CA-----');
+  assert.equal(config.allowMemoryStore, true);
   assert.equal(config.githubToken, 'token');
   assert.equal(config.githubApiBaseUrl, 'https://github.example.test');
   assert.equal(config.corsOrigin, 'https://app.example.test');

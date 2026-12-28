@@ -16,7 +16,7 @@ apps/server/
     router.ts                 # 路径匹配工具
     handler.ts                # Lambda handler（API Gateway HTTP API v2）
     local-server.ts           # 本地 HTTP 服务入口
-  scripts/build.mjs           # esbuild 打包 dist/handler.mjs
+  scripts/build.mjs           # esbuild 打包 dist/handler.mjs（内含 pg 等运行依赖，仅 pg-native external）
   scripts/check.mjs           # typecheck + test + build
   test/*.test.ts
 ```
@@ -40,7 +40,9 @@ apps/server/
 | `DB_NAME` | `github_profiles` | 数据库名 |
 | `DB_USER` | `postgres` | 用户名 |
 | `DB_PASSWORD` | 空 | 密码（AWS 上通过 Secrets Manager 注入或控制台环境变量） |
-| `DB_SSL` | `true` | 是否启用 TLS（`rejectUnauthorized: false`，适配 RDS 证书） |
+| `DB_SSL` | `true` | 是否启用 TLS；开启时校验证书链与主机名（RDS CA 由系统信任链或 `DB_SSL_CA` 提供），仅本地调试可显式设 `false` |
+| `DB_SSL_CA` | 空 | 可选自定义 CA 证书 PEM 文本 |
+| `ALLOW_MEMORY_STORE` | `false` | 仅调试用开关；Lambda 未配置 `DB_HOST` 时默认拒绝数据请求（500），显式设为 `true` 才使用内存仓储 |
 | `GITHUB_TOKEN` | 空 | 可选 GitHub Token |
 | `GITHUB_API_BASE_URL` | `https://api.github.com` | GitHub API 地址 |
 | `CORS_ORIGIN` | `*` | 允许的来源 |
