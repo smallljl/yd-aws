@@ -18,7 +18,7 @@ GitHub 人员信息管理系统：搜索 GitHub 用户名、查看公开信息�
 
 ```powershell
 # 后端
-node --test apps/server/test              # 需要 Node 22（原生运行 .ts）
+npm --prefix apps/server test             # 需要 Node 22（原生运行 .ts）
 node apps/server/node_modules/typescript/bin/tsc -p apps/server/tsconfig.json
 
 # 前端
@@ -29,14 +29,22 @@ npm --prefix apps/app-view run build
 # 设置 JAVA_HOME、ANDROID_HOME、GRADLE_HOME 后：
 node apps/android/scripts/check.mjs
 
-# 全量检查（根目录）
-node ci/check-all.mjs                 # 含 Android；只查 server/web/infra 可加 --skip-android
-node ci/check-audit.mjs               # 生产依赖漏洞审计 + 敏感信息扫描
+# 业务全量检查与审计（根目录）
+node ci/check-all.mjs                 # 含 Android，局部检查才可加 --skip-android
+node ci/check-audit.mjs               # 根项目、server、app-view 生产依赖审计和业务敏感信息扫描
+
+# yd-workflow 引擎
+npm test                              # 只运行根目录 test/ 下的工作流测试
+npm run acceptance -- --project .     # 含构建、界面和长期收益复核
 ```
 
 依赖审计默认访问 `https://registry.npmjs.org`（镜像源可能不支持 audit 端点），可用 `NPM_AUDIT_REGISTRY` 覆盖。
 
 Windows 下 yd-workflow 的 verify 不要直接调用 `npm.cmd`（spawnSync EINVAL），使用 `node` 直接执行脚本。
+
+`workflow.checks.json` 在新轮次初始化时生效。批测和回归按本批验收条件选命令，W8 全测固定为
+`node ci/check-all.mjs`，审计固定为 `node ci/check-audit.mjs`。Windows 全测入口可从本机
+`D:\AndroidBuildTools` 补齐已安装的工具链，仅影响 Android 子进程。显式设置优先。
 
 ## 开发约定
 

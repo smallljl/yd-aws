@@ -11,7 +11,7 @@
     "dev": "node scripts/preview.mjs --dev",
     "start": "node scripts/preview.mjs",
     "build": "node scripts/build-web.mjs",
-    "test": "node --test",
+    "test": "node scripts/run-tests.mjs",
     "acceptance": "node scripts/acceptance.mjs",
     "test:ui": "npm run build && node scripts/check-flow.mjs && node scripts/check-binding.mjs",
     "check": "node workflow.mjs check && npm run build",

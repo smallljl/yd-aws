@@ -2,17 +2,23 @@
 // 用法：node ci/check-all.mjs [--skip-android]
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { androidCheckEnv } from './android-env.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const skipAndroid = process.argv.includes('--skip-android');
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && args[0] !== '--skip-android')) {
+  console.error('[check-all] 参数无效。用法：node ci/check-all.mjs [--skip-android]');
+  process.exit(2);
+}
+const skipAndroid = args[0] === '--skip-android';
 
-function run(label, args) {
+function run(label, args, env = process.env) {
   console.log(`\n[check-all] ${label}`);
   const result = spawnSync(process.execPath, args, {
     cwd: root,
     stdio: 'inherit',
     windowsHide: true,
-    env: process.env,
+    env,
   });
   if (result.error) {
     console.error(result.error.message);
@@ -31,7 +37,9 @@ if (skipAndroid) {
     '[check-all] 已跳过 Android 构建（--skip-android）：本次未覆盖 Android 单元测试与 assembleDebug，交付时需说明。',
   );
 } else {
-  run('android check', ['apps/android/scripts/check.mjs']);
+  run('android check', ['apps/android/scripts/check.mjs'], androidCheckEnv());
 }
 run('infra check', ['ci/check-infra.mjs']);
-console.log('\n[check-all] 全部检查通过');
+console.log(skipAndroid
+  ? '\n[check-all] 部分检查通过（server、app-view、infra），未覆盖 Android'
+  : '\n[check-all] 全部检查通过');

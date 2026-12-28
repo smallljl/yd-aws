@@ -138,7 +138,8 @@ function simulatedReview(scope) {
 
 async function round(index, start, end) {
   // 用第二轮的无参数续接验证持续采集。模拟审查标记必须优先于采集开关。
-  const initial = cli("init", ...(index === 1 ? ["--agents", "--track"] : ["--new-run"]));
+  const initial = cli("init", "--rehearsal", ...(index === 1 ? ["--agents", "--track"] : ["--new-run"]));
+  assert.equal(initial.rehearsal, true);
   assert.equal(initial.node, "02-plan");
   assert.equal(initial.tracking, true);
   assert.equal(initial.experiment, true);
@@ -198,6 +199,7 @@ async function round(index, start, end) {
   assert.deepEqual(assessment.features, state().assessment.features);
   assert.match(readFileSync(join(root, ".workflow/delivery.md"), "utf8"), /本项 0 \/ 4 分/);
   const readStatus = cli("doctor").checks.find(item => item.id === "reads");
+  assert.equal(readStatus.level, "warn");
   assert.match(readStatus.message, /模拟审查不计入独立读仓/);
 }
 

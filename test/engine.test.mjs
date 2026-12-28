@@ -188,15 +188,35 @@ test("W8 全测、分支审查、审计与说明缺一不可，重跑全测使�
   assert.throws(() => transition(done, init), /结束/);
 });
 
-test("W8 分支终审发现阻塞后补交修复，重新全测、审计，保留原终审记录", () => {
+test("无阻塞的分支终审只覆盖同一快照，重跑全测和恢复历史断点都要重新核对", () => {
+  const ready = run(atReview(), review(), verified("r1"), commit(), finished,
+    { type: "full", evidence: { tree: "r1" } });
+  const branch = tree => ({ type: "reviewed", review: { scope: "branch", blockers: [], tree } });
+  assert.throws(() => transition(ready, branch("other")), /分支终审与全量测试/);
+  const reviewed = transition(ready, branch("r1"));
+  const rerun = transition(reviewed, { type: "full", evidence: { tree: "other" } });
+  assert.throws(() => transition(rerun, { type: "audit", evidence: { tree: "other" } }),
+    /分支终审与全量测试/);
+  const checked = transition(reviewed, { type: "audit", evidence: { tree: "r1" } });
+  checked.delivery.audit.tree = "other";
+  assert.throws(() => transition(checked, { type: "delivered", note: "交付" }), /审计与全量测试/);
+});
+
+function correctedBranch() {
   const state = run(atReview(), review(), verified("r1"), commit(), finished,
-    { type: "full", evidence: { tree: "r1" } }, review([2], "branch"));
+    { type: "full", evidence: { tree: "r1" } },
+    { type: "reviewed", review: { scope: "branch", blockers: [2], tree: "r1", file: "delivery.json" } });
   assert.equal(state.node, "05-fix");
   assert.equal(state.delivery.full, null);
-  const resolved = transition(JSON.parse(JSON.stringify(state)), { type: "fixed", note: "#2 修复分页越界" });
+  const resolved = transition(JSON.parse(JSON.stringify(state)),
+    { type: "fixed", fixedTree: "r2", note: "#2 修复分页越界" });
   assert.equal(resolved.node, "08-regression");
   assert.match(resolved.delivery.review.resolution, /#2/);
-  const back = run(resolved, verified("r2"), commit("h2", "r2"), finished);
+  return run(resolved, verified("r2"), commit("h2", "r2"));
+}
+
+test("W8 分支终审发现阻塞后补交修复，重新全测、审计，保留原终审记录", () => {
+  const back = transition(correctedBranch(), finished);
   assert.equal(back.commits.length, 2);
   assert.equal(back.commits[1].review.scope, "branch");
   assert.equal(back.node, "10-deliver");
@@ -206,4 +226,42 @@ test("W8 分支终审发现阻塞后补交修复，重新全测、审计，保�
   assert.equal(done.status, "done");
   assert.equal(done.delivery.full.tree, "r2");
   assert.equal(done.history.filter(item => item.from === "10-deliver" && item.event === "reviewed").length, 1);
+});
+
+test("终审补交后拒绝新增任务，暂停恢复仍可按原规格交付", () => {
+  const state = correctedBranch();
+  const paused = transition(state, { type: "block", note: "核对补交内容" });
+  const resumed = transition(JSON.parse(JSON.stringify(paused)),
+    { type: "resume", note: "已确认原修复范围" });
+  for (const point of [state, resumed]) {
+    assert.throws(() => transition(point, planned(["T-02"])), /新增任务留到下一轮/);
+    assert.equal(point.batch, 1);
+    assert.equal(point.node, "02-plan");
+  }
+  const done = run(resumed, finished, { type: "full", evidence: { tree: "r2" } },
+    { type: "audit", evidence: { tree: "r2" } }, { type: "delivered", note: "已核对补交" });
+  assert.equal(done.status, "done");
+});
+
+test("旧断点中补交后还有普通提交或补交记录不一致，审计和交付均拒绝复用终审", () => {
+  const checked = run(correctedBranch(), finished, { type: "full", evidence: { tree: "r2" } },
+    { type: "audit", evidence: { tree: "r2" } });
+  for (const change of [
+    state => {
+      const extra = structuredClone(state.commits[0]);
+      extra.head = state.head = "h3";
+      extra.regression.tree = state.delivery.full.tree = state.delivery.audit.tree = "r3";
+      state.commits.push(extra);
+    },
+    state => { state.commits.at(-1).review.fixedTree = "other"; },
+    state => { state.commits.at(-1).review.file = "other.json"; },
+    state => { state.delivery.full.tree = state.delivery.audit.tree = "other"; },
+  ]) {
+    const state = structuredClone(checked);
+    change(state);
+    assert.throws(() => transition(state, { type: "delivered", note: "交付" }), /终审补交/);
+    const evidence = state.delivery.audit;
+    state.delivery.audit = null;
+    assert.throws(() => transition(state, { type: "audit", evidence }), /终审补交/);
+  }
 });

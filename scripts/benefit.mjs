@@ -27,7 +27,7 @@ export function benefitFor(feature, samples, { invalid = 0, simulated = 0 } = {}
   const days = starts.length < 2 ? 0 : Math.floor((Math.max(...starts) - Math.min(...starts)) / day);
   const reasons = [];
   const onlyDemo = !rows.length && simulated > 0 && !invalid;
-  if (onlyDemo) reasons.push("隔离演练只验证流程，不计入真实开发。");
+  if (onlyDemo) reasons.push("本轮含模拟审查，对照记录不计入真实开发收益。");
   if (invalid) reasons.push(invalid + " 轮证据不完整或与原记录不一致，请核对归档、补丁及审查来源。");
   if (trial.unconfirmed) reasons.push(trial.unconfirmed + " 批执行未确认，暂不推断收益。");
   if (!trial.comparable && !onlyDemo) {

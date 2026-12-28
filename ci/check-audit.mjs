@@ -64,6 +64,7 @@ function runAudit(label, cwd) {
   }
 }
 
+runAudit('YD Flow 生产依赖审计', root);
 runAudit('server 生产依赖审计', join(root, 'apps', 'server'));
 runAudit('app-view 生产依赖审计', join(root, 'apps', 'app-view'));
 

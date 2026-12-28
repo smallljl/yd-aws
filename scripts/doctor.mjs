@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { checkEvidence, checkProgress } from "./assurance.mjs";
 import { readCheckPolicy } from "./check-policy.mjs";
 import { readProbe, verifyCachedAccess } from "./review-access.mjs";
@@ -61,24 +62,42 @@ export function doctor(root) {
     return state.node + " · " + state.status;
   });
   if (state) {
+    let evidenceOk = false;
     inspect("evidence", () => {
       const { verified, legacy } = checkEvidence(root, state, { all: true });
+      evidenceOk = true;
       if (legacy) add("legacy", "warn", legacy + " 份历史证据没有摘要，只能确认文件存在");
       return "核验通过 " + verified + " 份日志与审查报告";
     });
     const reviews = [...state.commits.map(item => item.review), state.review, state.delivery.review].filter(Boolean);
-    if (reviews.length) {
+    if (reviews.length && evidenceOk) {
       const unique = [...new Map(reviews.map(r => [r.file, r])).values()];
       inspect("reads", () => {
-        const verified = unique.filter(r => r.access && !r.simulated);
-        for (const review of verified) {
+        let verified = 0;
+        const simulated = [];
+        const unknown = [];
+        for (const review of unique) {
+          const raw = JSON.parse(readFileSync(join(root, review.file), "utf8"));
+          const name = review.scope === "branch" ? "分支终审" : review.file.split("/").at(-1);
+          if (review.simulated || raw.simulated || raw.report?.summary?.startsWith("模拟报告")) {
+            simulated.push(name);
+            continue;
+          }
+          if (!review.access || raw.source !== "codex-read-trace-v1") {
+            unknown.push(name);
+            continue;
+          }
+          requireThat(isDeepStrictEqual(raw.access, review.access) && raw.tree === review.tree,
+            name + " 的独立读仓记录与原报告不一致");
           const base = review.scope === "branch" ? state.base : review.access.base;
           verifyCachedAccess(review.access, readProbe(root, base, review.tree));
+          verified++;
         }
-        const message = verified.length + " / " + unique.length + " 份报告含独立读仓记录";
-        if (unique.some(r => r.simulated)) return add("reads", "info", message + "，模拟审查不计入独立读仓");
-        if (unique.length !== verified.length) return add("reads", "info", message + "，旧报告不会补记");
-        return message + "，已复核 Git 对象";
+        const messages = [verified + " / " + unique.length + " 份报告含独立读仓记录"];
+        if (simulated.length) messages.push("模拟审查不计入独立读仓（" + simulated.join("、") + "）");
+        if (unknown.length) messages.push("缺少可核验的审查来源（" + unknown.join("、") + "）");
+        if (messages.length > 1) return add("reads", "warn", messages.join("，"));
+        return messages[0] + "，已复核 Git 对象";
       });
     }
     if (repo && state.node === "09-commit" && state.head === repo.head) {
@@ -111,6 +130,16 @@ export function doctor(root) {
       return add("policy", "warn", "项目检查配置已变化，本轮继续使用初始化时的命令，下一轮重新加载");
     }
     if (!policy) return add("policy", "info", "未指定 workflow.checks.json，由宿主选择并核对测试命令");
+    if (state?.status === "done") {
+      const changed = ["full", "audit"].filter(phase =>
+        !isDeepStrictEqual(state.delivery[phase]?.command, policy[phase]));
+      if (changed.length) {
+        add("previous-policy", "warn",
+          "上轮 " + changed.join("、") + " 命令与当前配置不同。新配置从下一轮生效，历史结果保留原覆盖范围");
+      }
+    }
+    const host = ["batch", "regression"].filter(phase => policy[phase] === "host");
+    if (host.length) return "已固定全测和审计命令，" + host.join("、") + " 由宿主按验收条件选择";
     return "已配置批测、回归、全测和审计命令";
   });
   inspect("codex", () => {

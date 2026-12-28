@@ -84,7 +84,11 @@ export function verify(root, state, command, kind) {
   if (batchTest) ensureBatch(root, state);
   if (state.node === "08-regression") {
     checkRegression(state, tree);
-    checkProgress(state, readSpecs(root, state));
+    if (state.review.scope === "branch") {
+      requireThat(schedule(root, state).status === "done", "终审修复不能新增待办，请将新任务放在下一轮");
+    } else {
+      checkProgress(state, readSpecs(root, state));
+    }
     checkEvidence(root, state);
   }
   const started = performance.now();
@@ -178,6 +182,7 @@ export function nextEvent(root, state, head, { result = "pass", note }) {
 }
 
 export function renderDelivery(state) {
+  const reviewFile = review => review.file + (review.simulated ? "（模拟审查，未独立读仓）" : "");
   const lines = ["# 工作流交付报告", "", state.delivery.note, "",
     "分支 " + state.branch + "，基线 " + state.base + "，交付版本 " + state.head, ""];
   for (const commit of state.commits) {
@@ -186,12 +191,12 @@ export function renderDelivery(state) {
       lines.push("- " + batch.feature + " / " + taskIds(batch).join("、") + " / " +
         batch.qa.ac.join("、") + " / " + batch.qa.log);
     }
-    lines.push("- 审查 " + commit.review.file, "- 回归 " + commit.regression.log);
+    lines.push("- 审查 " + reviewFile(commit.review), "- 回归 " + commit.regression.log);
     if (commit.review.resolution) lines.push("- 处置 " + commit.review.resolution);
     lines.push("");
   }
   lines.push("## 交付核对", "- 全量测试 " + state.delivery.full.log,
-    "- 分支整体审查 " + state.delivery.review.file, "- 安全与依赖审计 " + state.delivery.audit.log);
+    "- 分支整体审查 " + reviewFile(state.delivery.review), "- 安全与依赖审计 " + state.delivery.audit.log);
   if (state.assessment) lines.push("", renderBenefit(state.assessment));
   return lines.join("\n") + "\n";
 }

@@ -111,26 +111,44 @@ function reviewPrompt(root, state, tree, scope) {
     "范围 " + scope + "，从 " + base + " 到 " + tree, ...tasks, diff,
   ].join("\n");
   checkSensitive(prompt);
-  requireThat(prompt.length <= workflow.review.maxChars, "审查材料过长，请缩小提交范围，不能截断后放行");
+  requireThat(prompt.length <= workflow.review.maxChars,
+    "审查材料过长（" + prompt.length + " / " + workflow.review.maxChars +
+    " 字符），请缩小" + (scope === "branch" ? "整轮变更" : "提交点") + "范围，不能截断后放行");
   return { prompt, probe };
 }
 
 // 仅返回分类，避免把命令输出、审查材料或登录信息写进项目断点。
-export function reviewFailure(result) {
+export function reviewFailure(result, fallback) {
   const messages = [result.error?.code];
   for (const line of (result.stdout || "").split("\n")) {
     try {
       const data = JSON.parse(line);
       if (["error", "turn.failed"].includes(data.type)) messages.push(data.message, data.error?.message);
+      if (data.type === "item.completed" && data.item?.type === "error") {
+        messages.push(data.item.message, data.item.error?.message);
+      }
     } catch { /* 非结构化输出不作为判断依据 */ }
   }
   const reason = messages.join(" ");
   if (/ETIMEDOUT/i.test(reason)) return "Codex 审查超时，已保留当前断点";
+  if (/code[- ]mode[- ]host|codex-command-runner/i.test(reason)) {
+    return "Codex 命令执行组件不可用，请使用带有 codex-code-mode-host.exe 和 codex-command-runner.exe 的完整发行版";
+  }
   if (/usage limit|rate limit|quota|429/i.test(reason)) return "Codex 审查遇到用量或频率限制，恢复后重试";
   if (/401|authentication|log in|unauthorized/i.test(reason)) return "Codex 审查认证失败，请核对登录状态";
   if (/ENOBUFS/i.test(reason)) return "Codex 工具输出超过上限，请缩小审查范围";
   if (/network|stream disconnected|connection|ECONN/i.test(reason)) return "Codex 审查连接中断，恢复后重试";
-  return "Codex 审查失败，请核对 CLI 环境，退出码 " + (result.status ?? result.error?.code ?? "未知");
+  return fallback ?? "Codex 审查失败，请核对 CLI 环境，退出码 " + (result.status ?? result.error?.code ?? "未知");
+}
+
+export function verifyReviewProcess(result, probe) {
+  if (result.status !== 0) throw new Error(reviewFailure(result));
+  // CLI 可能在工具启动失败后正常退出，也可能自行恢复。以最终读仓证据为准。
+  try {
+    return verifyReadTrace(result.stdout, probe);
+  } catch (error) {
+    throw new Error(reviewFailure(result, error.message));
+  }
 }
 
 export function runReview(root, state, tree, { dryRun = false } = {}) {
@@ -151,9 +169,16 @@ export function runReview(root, state, tree, { dryRun = false } = {}) {
       "已存在不同快照的审查报告，暂停核对");
     access = verifyCachedAccess(cached.access, probe);
     report = validateReport(cached.report);
-    simulated = cached.simulated === true || report.summary.startsWith("模拟报告");
+    simulated = !!cached.simulated || report.summary.startsWith("模拟报告");
+    if (state.rehearsal) {
+      requireThat(simulated, "隔离演练只能使用明确标记的模拟报告");
+    } else if (state.run) {
+      requireThat(!simulated && cached.source === "codex-read-trace-v1",
+        "缓存报告为模拟审查或缺少独立读仓来源。请保留并移出该缓存，恢复断点后执行真实审查");
+    }
     durationMs = cached.durationMs;
   } else {
+    requireThat(!state.rehearsal, "隔离演练缺少模拟报告，未调用模型");
     const codex = resolveCodex();
     const dir = dirname(path);
     mkdirSync(dir, { recursive: true });
@@ -164,9 +189,9 @@ export function runReview(root, state, tree, { dryRun = false } = {}) {
         ...codex.prefix, "-a", "never", "exec", "--sandbox", "read-only", "--ephemeral", "--json",
         "--output-schema", schema, "--output-last-message", temp, "-",
       ], { cwd: root, windowsHide: true, encoding: "utf8", input: prompt, timeout: workflow.review.timeoutMs, maxBuffer: 16 * 1024 * 1024 });
-      if (result.status !== 0) throw new Error(reviewFailure(result));
-      access = verifyReadTrace(result.stdout, probe);
+      access = verifyReviewProcess(result, probe);
       report = validateReport(JSON.parse(readFileSync(temp, "utf8")));
+      requireThat(!report.summary.startsWith("模拟报告"), "真实审查不能使用模拟报告");
       durationMs = Math.round(performance.now() - started);
       // 仅在完成工具事件校验后写来源。历史缓存和实验报告不会自动补记。
       atomicWrite(path, JSON.stringify({

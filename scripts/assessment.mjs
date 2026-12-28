@@ -59,50 +59,15 @@ function readRun(root, state, run) {
   return saved;
 }
 
-// 记录各阶段最后一次通过的原始事件。重复测试不能把较早的结果重新挂回交付记录。
-function indexEvents(state) {
-  const checks = new Map();
-  const reviews = new Map();
-  let point = 1;
-  for (const [index, event] of state.history.entries()) {
-    if (event.event === "committed") point++;
-    if (event.event === "reviewed") {
-      const { point: recorded, ...review } = event.review;
-      requireThat(recorded === point && !reviews.has(point), "审查轮次与提交点不一致");
-      reviews.set(point, review);
-    }
-    if (event.event === "fixed" && event.to === "08-regression") {
-      const review = reviews.get(point);
-      requireThat(review && oid.test(event.fixedTree), "缺少审查修复快照");
-      if (review.blockers.length) review.resolution ??= event.note;
-      review.fixedTree = event.fixedTree;
-    }
-    const phase = event.event === "verified" ? (event.from === "06-batch-qa" ? "batch" : "regression") :
-      ["full", "audit"].includes(event.event) ? event.event : null;
-    if (!phase) continue;
-    const key = phase === "batch" ? event.context?.batch : point;
-    const log = ".workflow/checks/" + state.run + "/" + (index + 1) + "-" + phase + ".log";
-    checks.set(phase + "/" + key, { evidence: event.evidence, log });
-  }
-  requireThat(point === state.commits.length + 1, "交付历史与提交点数量不一致");
-  function check(phase, evidence, key = point) {
-    const original = checks.get(phase + "/" + key);
-    requireThat(original && evidence?.check === phase && evidence.exit === 0 && oid.test(evidence.tree) &&
-      evidence.log === original.log && isDeepStrictEqual(original.evidence, evidence) &&
-      (!state.checkPolicy || isDeepStrictEqual(state.checkPolicy[phase], evidence.command)),
-    "检查阶段、命令或日志与原始事件不一致");
-  }
-  return { check, reviews };
-}
-
-function confirmReview(root, state, review, original, head, point) {
+// checkEvidence 已逐事件还原审查与修复记录。评分还要核对原始报告和 Git 对象。
+function confirmReview(root, state, review, head, point) {
   const scope = point ? "point" : "branch";
   const name = point ? "cp-" + point : "delivery";
   const base = point ? head : state.base;
   requireThat(review?.scope === scope && !review.simulated && review.access?.tree === review.tree &&
     review.access?.method === "git-object-v1" && review.access.base === base && oid.test(review.tree) &&
-    review.file === ".workflow/reviews/" + state.run + "/" + name + ".json" &&
-    isDeepStrictEqual(review, original), "审查记录与本轮快照或修复历史不一致");
+    review.file === ".workflow/reviews/" + state.run + "/" + name + ".json",
+  "审查记录与本轮快照或修复历史不一致");
   const bytes = readLocal(root, review.file.slice(".workflow/".length));
   const raw = JSON.parse(bytes);
   const report = validateReport(raw.report);
@@ -162,13 +127,12 @@ export function confirmDelivery(root, state, now = Date.now()) {
   requireThat(state.status === "done" && state.experiment && uuid.test(state.run) && last?.event === "delivered" &&
     Number.isFinite(delivered) && delivered <= now, "没有完成真实交付");
   const { verified, legacy } = inspect("验收日志或审查报告缺失或内容变化",
-    () => checkEvidence(root, state, { all: true }));
+    () => checkEvidence(root, state, { all: true, strict: true }));
   const { full, audit, review } = state.delivery;
   // 分支终审有阻塞项时，修复补交没有新批次，复用同一份分支报告，只新增一次回归。
   const correction = state.commits.at(-1)?.review?.scope === "branch";
   const count = state.commits.reduce((n, commit) => n + commit.batches.length + 2, correction ? 2 : 3);
   requireThat(!legacy && verified === count, "交付证据不完整或重复");
-  const events = indexEvents(state);
   const chain = inspect("Git 提交或初始基线无法核实", () => commitChain(root, state));
   let tree;
   let head;
@@ -176,22 +140,20 @@ export function confirmDelivery(root, state, now = Date.now()) {
   for (const [index, commit] of state.commits.entries()) {
     const { parent, tree: committed } = chain.get(commit.head);
     const point = index + 1;
-    events.check("regression", commit.regression, point);
     requireThat(commit.point === point && (!head || head === parent) && commit.regression.tree === committed &&
       (commit.review.fixedTree || commit.review.tree) === committed, "提交链与审查、修复或回归快照不一致");
     if (correction && point === state.commits.length) {
       requireThat(!commit.batches.length && review.blockers.length && review.tree === tree &&
         (!review.fixedTree || review.fixedTree === committed) &&
         isDeepStrictEqual({ ...review, fixedTree: committed }, commit.review), "补交与原分支审查不一致");
-      confirmReview(root, state, commit.review, events.reviews.get(point), parent);
+      confirmReview(root, state, commit.review, parent);
     } else {
       requireThat(commit.batches.length, "提交点缺少验收批次");
-      confirmReview(root, state, commit.review, events.reviews.get(point), parent, point);
+      confirmReview(root, state, commit.review, parent, point);
     }
     head = commit.head;
     tree = committed;
     for (const batch of commit.batches) {
-      events.check("batch", batch.qa, batch.batch);
       if (batch.trial) {
         // 从原任务顺序复算分组，避免按完成时间重排配对或修改原派发组。
         const plan = { mode: "parallel", feature: batch.feature, tasks: batch.tasks };
@@ -203,12 +165,10 @@ export function confirmDelivery(root, state, now = Date.now()) {
       }
     }
   }
-  events.check("full", full);
-  events.check("audit", audit);
   requireThat(head === state.head && full.tree === tree && audit.tree === tree, "终态与全测或审计不一致");
   if (!correction) {
     requireThat(review.tree === tree && !review.blockers.length, "终审与最终提交不一致");
-    confirmReview(root, state, review, events.reviews.get(state.commits.length + 1), head);
+    confirmReview(root, state, review, head);
   }
 }
 

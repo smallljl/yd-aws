@@ -86,7 +86,8 @@ function runFixture(folder, entry) {
     return response;
   }
 
-  cli("control", "init", "02-plan", "init", "--agents");
+  cli("control", "init", "02-plan", "init", "--agents",
+    ...(entry === versions.get("current") ? ["--rehearsal"] : []));
   const first = cli("control", "plan1", "03-implement", "next");
   assert.equal(first.current.mode, "parallel");
   assert.deepEqual(first.current.tasks.map(task => task.id), ["T-FAQ-01", "T-FAQ-02"]);
@@ -121,6 +122,7 @@ function runFixture(folder, entry) {
   mkdirSync(reviews, { recursive: true });
   writeFileSync(join(reviews, "cp-1.json"), JSON.stringify({
     tree, base: pending.base, head: pending.head, access: readProbe(root, pending.head, tree).proof,
+    simulated: true,
     report: { summary: "Simulated report for local CLI benchmark only", findings: [] },
   }));
   cli("simulatedReview", "review", "08-regression", "review");

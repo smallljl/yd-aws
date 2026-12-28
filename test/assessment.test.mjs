@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { assessProject, confirmDelivery, inheritAssessments } from "../scripts/assessment.mjs";
-import { digest } from "../scripts/assurance.mjs";
+import { checkEvidence, digest } from "../scripts/assurance.mjs";
 import { runReview } from "../scripts/codex-review.mjs";
 import { initialState, transition } from "../scripts/engine.mjs";
 import { deriveExperience } from "../scripts/experience.mjs";
@@ -89,6 +89,10 @@ function fixture(t, fix = false) {
 
 test("终审阻塞后补交只复用同一份终审报告，修复、回归和新全测必须完整", t => {
   const { root, state } = fixture(t, true);
+  assert.deepEqual(checkEvidence(root, state, { all: true }), { verified: 7, legacy: 0 });
+  const misplaced = structuredClone(state);
+  misplaced.commits[1].batches.push(misplaced.commits[0].batches[0]);
+  assert.throws(() => checkEvidence(root, misplaced, { all: true }), /原始事件/);
   assert.doesNotThrow(() => confirmDelivery(root, state));
   assert.equal(assessProject(root, state).features[0].unconfirmed, 1);
   for (const change of [
@@ -101,6 +105,38 @@ test("终审阻塞后补交只复用同一份终审报告，修复、回归和�
     change(copy);
     assert.throws(() => confirmDelivery(root, copy));
   }
+});
+
+test("交付和体检拒绝缺失、复用、跨阶段和偏离原始命令的证据", t => {
+  const { root, state } = fixture(t);
+  const verify = copy => checkEvidence(root, copy, { all: true });
+  assert.deepEqual(verify(state), { verified: 6, legacy: 0 });
+  for (const change of [
+    copy => { copy.delivery.audit = copy.delivery.full; },
+    copy => { delete copy.delivery.full; },
+    copy => { delete copy.commits[0].batches[0].qa.log; },
+    copy => { delete copy.commits[0].regression; },
+    copy => { delete copy.delivery.review.digest; },
+    copy => { copy.delivery.review.blockers = [1]; },
+    copy => { copy.commits[0].batches = []; copy.commits[0].review = copy.delivery.review; },
+    copy => {
+      delete copy.commits[0].batches[0].qa.command;
+      delete copy.history.find(event => event.evidence?.check === "batch").evidence.command;
+    },
+    copy => { copy.commits[0].review = copy.delivery.review; },
+    copy => { copy.commits[0].batches.push(copy.commits[0].batches[0]); },
+    copy => { copy.delivery.audit.command = ["node", "-v"]; },
+    copy => { copy.delivery.full.exit = 1; },
+    copy => { copy.checkPolicy = { batch: ["node", "another-test.js"] }; },
+  ]) {
+    const copy = structuredClone(state);
+    change(copy);
+    assert.throws(() => verify(copy), /证据|原始事件|审查报告/);
+  }
+  const beforeDelivery = structuredClone(state);
+  beforeDelivery.status = "running";
+  beforeDelivery.delivery.audit = beforeDelivery.delivery.full;
+  assert.throws(() => verify(beforeDelivery), /audit/);
 });
 
 test("评分拒绝互换全测与审计、借用其他轮次的日志和错误的审查基线", t => {

@@ -46,7 +46,7 @@ function fixture(t) {
     return JSON.parse(result.stdout);
   };
   // 仅集成测试模拟审查进程已落盘的报告，生产审查仍使用真实 CLI。
-  const review = (delivery = false, metadata = {}) => {
+  const cacheReview = (delivery = false, metadata = { simulated: true }) => {
     const current = state();
     const dir = join(root, ".workflow", "reviews", current.run || "");
     mkdirSync(dir, { recursive: true });
@@ -57,14 +57,36 @@ function fixture(t) {
       head: current.head, base: current.base, tree, access, ...metadata,
       report: { summary: "integration fixture only", findings: [] },
     }));
+  };
+  const review = (...args) => {
+    cacheReview(...args);
     return ok("review");
   };
-  return { root, cli, ok, state, verify, review, git };
+  return { root, cli, ok, state, verify, review, cacheReview, git };
 }
+
+test("真实轮次拒绝模拟或无来源缓存，暂停恢复不能切换为演练", t => {
+  const f = fixture(t);
+  f.ok("init", "--commit", "task");
+  f.ok("next");
+  writeFileSync(join(f.root, "answer.js"), "export const answer = 42;\n");
+  f.ok("next");
+  f.verify();
+  f.ok("next");
+  for (const metadata of [{ simulated: true, source: "codex-read-trace-v1" }, {}]) {
+    f.cacheReview(false, metadata);
+    assert.equal(f.cli("review").status, 2);
+    assert.match(f.state().reason, /模拟审查或缺少独立读仓来源/);
+    assert.equal(f.state().review, null);
+    assert.match(f.cli("init", "--rehearsal").stderr, /不能将已有轮次改为隔离演练/);
+    f.ok("resume", "--note", "测试仓已核对缓存");
+  }
+  assert.equal(f.review(false, { source: "codex-read-trace-v1" }).node, "08-regression");
+});
 
 test("真实 Git 和命令行走完两批、一次提交、分支交付，审查进程用明确的测试报告代替", t => {
   const f = fixture(t);
-  f.ok("init", "--agents");
+  f.ok("init", "--agents", "--rehearsal");
   assert.equal(f.ok("next").current.mode, "parallel");
   writeFileSync(join(f.root, "answer.js"), "export const answer = 42;\n");
   f.ok("next");
@@ -94,7 +116,11 @@ test("真实 Git 和命令行走完两批、一次提交、分支交付，审查
   assert.equal(f.state().status, "running");
   writeFileSync(audit, saved);
   assert.equal(f.ok("doctor").checks.find(check => check.id === "evidence").message, "核验通过 7 份日志与审查报告");
+  const reads = f.ok("doctor").checks.find(check => check.id === "reads");
+  assert.equal(reads.level, "warn");
+  assert.match(reads.message, /0 \/ 2.*模拟审查.*cp-1.json.*分支终审/);
   assert.equal(f.ok("next", "--note", "模拟检查入口与审查报告，仅验证调度链路").status, "done");
+  assert.match(readFileSync(join(f.root, ".workflow", "delivery.md"), "utf8"), /模拟审查，未独立读仓/);
   assert.match(readFileSync(join(f.root, ".workflow", "delivery.md"), "utf8"), /T-FAQ-03/);
   assert.match(readFileSync(join(f.root, ".workflow", "test-report.md"), "utf8"), /AC-FAQ-01/);
   assert.match(readFileSync(join(f.root, ".workflow", "regression.md"), "utf8"), /fixture verification/);
@@ -102,6 +128,7 @@ test("真实 Git 和命令行走完两批、一次提交、分支交付，审查
   const previous = f.state();
   const inherited = f.ok("learn").profile;
   const fresh = f.ok("init", "--new-run", "--serial");
+  assert.ok(!fresh.rehearsal);
   assert.equal(f.state().agents, false);
   assert.equal(f.state().experiment, false);
   assert.notEqual(f.state().run, previous.run);
@@ -252,7 +279,7 @@ test("真实取批使用历史经验选择串行，禁用经验后恢复按依�
 
 test("提交校验、未知参数和敏感内容检查", t => {
   const f = fixture(t);
-  f.ok("init", "--agents", "--commit", "task");
+  f.ok("init", "--agents", "--commit", "task", "--rehearsal");
   f.ok("next");
   writeFileSync(join(f.root, "a.js"), "1\n");
   f.ok("next");
@@ -357,7 +384,7 @@ test("新轮次只承认初始化前已完成任务和执行器验收过的勾�
 
 function reviewedFixture(t) {
   const f = fixture(t);
-  f.ok("init", "--commit", "task");
+  f.ok("init", "--commit", "task", "--rehearsal");
   f.ok("next");
   writeFileSync(join(f.root, "answer.js"), "export const answer = 42;\n");
   f.ok("next");
@@ -433,7 +460,7 @@ test("固定四类检查入口，拒绝无关成功命令和中途改配置，�
   const file = join(f.root, "workflow.checks.json");
   writeFileSync(file, JSON.stringify(policy));
   writeFileSync(join(f.root, "check.cjs"), "require('node:assert/strict').ok(process.argv[2]);\n");
-  f.ok("init", "--agents");
+  f.ok("init", "--agents", "--rehearsal");
   function verify(phase) {
     const args = phase === "audit" ? ["--kind", "audit"] : [];
     assert.deepEqual(f.ok("dispatch").requiredCheck, { phase, command: policy[phase] });
@@ -472,7 +499,11 @@ test("固定四类检查入口，拒绝无关成功命令和中途改配置，�
 test("错误的项目检查配置在初始化前被识别，不创建有效断点", t => {
   const f = fixture(t);
   const path = join(f.root, "workflow.checks.json");
-  for (const body of ["{", "null", '{"batch":"node --test"}', '{"batch":["node"],"unknown":[]}']) {
+  const policy = { batch: "host", regression: "host", full: ["node", "all"], audit: ["node", "audit"] };
+  for (const body of [
+    "{", "null", '{"batch":"node --test"}', '{"batch":["node"],"unknown":[]}',
+    JSON.stringify({ ...policy, full: "host" }), JSON.stringify({ ...policy, audit: "host" }),
+  ]) {
     writeFileSync(path, body);
     assert.equal(f.cli("doctor").status, 2);
     assert.equal(f.cli("init").status, 1);

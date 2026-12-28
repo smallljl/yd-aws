@@ -38,6 +38,29 @@ export function readProbe(root, base, tree) {
   };
 }
 
+// Codex 可能显示完整的 shell 启动命令。只接受已知程序和参数，不能仅剥掉 -c 前缀。
+const shellPath =
+  /^(?:(?:[a-z]:[\\/]|\/)(?:[\p{L}\p{N}_.() -]+[\\/])*)?(powershell|pwsh|sh|bash|zsh)(?:\.exe)?$/iu;
+
+function matchesCommand(raw, expected) {
+  const text = raw.trim();
+  if (text === expected) return true;
+  const wrapper = /^(.+?)[ \t]+((?:-NoProfile[ \t]+)?-(?:Command|c)|-lc)[ \t]+(.+)$/i.exec(text);
+  if (!wrapper) return false;
+  const [, executable, flags, command] = wrapper;
+  // 部分 Windows CLI 在解析 JSON 后，仍会把启动程序路径的分隔符显示为双反斜杠。
+  const path = executable.replace(/^(["'])(.+)\1$/, "$2").replaceAll("\\\\", "\\");
+  // Windows 有时会省略 Program Files 路径外的引号，其他程序及其参数不能当成路径。
+  if (path === executable && path.includes(" ") &&
+      (!/^[a-z]:[\\/]/i.test(path) || /\.exe | [-\\/]/i.test(path))) return false;
+  const shell = shellPath.exec(path)?.[1];
+  if (!shell) return false;
+  if (/^(?:powershell|pwsh)$/i.test(shell)) {
+    if (/^-lc$/i.test(flags)) return false;
+  } else if (!/^-l?c$/.test(flags)) return false;
+  return command === expected || command === "'" + expected + "'" || command === '"' + expected + '"';
+}
+
 // 只看 Codex 子进程发出的已完成工具事件，不信任模型在自然语言中声明的读取结果。
 // 不把子进程的命令输出、源码或模型会话写进工作流状态。
 export function verifyReadTrace(stdout, probe) {
@@ -51,16 +74,10 @@ export function verifyReadTrace(stdout, probe) {
         typeof item.aggregated_output === "string") commands.push(item);
   }
   const [diff, read] = probe.commands;
-  const contains = (item, command) => {
-    const raw = item.command.trim();
-    // 兼容 Codex 展示的 PowerShell / sh 命令包装，拒绝 echo、注释及追加命令。
-    const inner = raw.replace(/^.+?\s(?:-Command|-c|-lc)\s+/i, "");
-    return inner === command || inner === "'" + command + "'" || inner === '"' + command + '"';
-  };
-  const listed = commands.some(item => contains(item, diff) &&
+  const listed = commands.some(item => matchesCommand(item.command, diff) &&
     item.aggregated_output.split(/\r?\n/).some(row => row.startsWith(":") && row.split(" ").slice(2, 4).includes(probe.proof.blob)));
   requireThat(listed, "独立审查未能核对基线与目标树的 Git 差异，请检查 Codex 运行环境");
-  const opened = commands.some(item => contains(item, read) &&
+  const opened = commands.some(item => matchesCommand(item.command, read) &&
     (probe.text.length > 512 ? normalize(item.aggregated_output).startsWith(probe.prefix) :
       normalize(item.aggregated_output) === probe.text));
   requireThat(opened, "独立审查未能读取匹配的 Git 文件对象，请检查 Codex 读仓能力");

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { nodes, workflow } from "../workflow.config.mjs";
 import { commitDecision } from "./planner.mjs";
 
@@ -33,7 +34,10 @@ function applyReview(state, review) {
   const delivery = state.node === "10-deliver";
   const target = delivery ? state.delivery : state;
   requireThat(!target.review, "同一提交点只允许一轮审查");
-  if (delivery) requireThat(target.full, "先通过全量测试");
+  if (delivery) {
+    requireThat(target.full, "先通过全量测试");
+    requireThat(!review.tree || review.tree === target.full.tree, "分支终审与全量测试的快照不一致");
+  }
   target.review = review;
   if (review.blockers.length) {
     // 分支终审发现问题时，修复作为独立补交记录，随后重跑全量测试。
@@ -47,6 +51,23 @@ function applyReview(state, review) {
   } else if (!delivery) {
     state.node = "08-regression";
   }
+}
+
+// 补交只允许复用原终审的处置记录。断点可能来自旧版，审计和交付时都要核对最后一笔提交。
+export function checkDeliveryReview(state, tree = state.delivery.full.tree) {
+  const { review } = state.delivery;
+  if (!review.blockers.length) {
+    requireThat(!review.tree || review.tree === tree, "分支终审与全量测试的快照不一致");
+    return;
+  }
+  const last = state.commits.at(-1);
+  requireThat(
+    review.scope === "branch" && review.resolution && last?.head === state.head &&
+      !last.batches.length && last.regression.tree === tree &&
+      (!review.fixedTree || review.fixedTree === tree) &&
+      isDeepStrictEqual(last.review, { ...review, fixedTree: tree }),
+    "终审补交与最后一次提交或全量测试不一致，请核对修复和回归记录",
+  );
 }
 
 function route(state, event) {
@@ -79,6 +100,8 @@ function route(state, event) {
     case "02-plan": {
       requireThat(event.type === "plan", "请先调度任务");
       const plan = event.plan;
+      requireThat(!state.delivery.review || plan.status === "done",
+        "终审补交后只能继续交付，请恢复原规格，新增任务留到下一轮");
       if (plan.status === "blocked") {
         state.status = "blocked";
         state.reason = plan.reason;
@@ -183,10 +206,13 @@ function route(state, event) {
         applyReview(state, event.review);
       } else if (event.type === "audit") {
         requireThat(delivery.full && delivery.review, "先完成全量测试与分支审查");
+        checkDeliveryReview(state);
         requireThat(event.evidence?.tree && event.evidence.tree === delivery.full.tree, "审计与全量测试的快照不一致");
         delivery.audit = event.evidence;
       } else {
         requireThat(event.type === "delivered" && delivery.full && delivery.review && delivery.audit, "交付证据不齐");
+        checkDeliveryReview(state);
+        requireThat(delivery.audit.tree === delivery.full.tree, "审计与全量测试的快照不一致");
         requireThat(event.note?.trim(), "请用 --note 说明文档核对结果与已知限制");
         delivery.note = event.note;
         state.status = "done";
@@ -242,6 +268,7 @@ export function describe(state) {
     role: parallel ? "yd-queen" : node.role,
     commit: state.mode, point: state.point, batch: state.batch, experiment: !!state.experiment,
     tracking: !!state.tracking,
+    ...(state.rehearsal ? { rehearsal: true } : {}),
     ...(state.assessment ? { assessment: state.assessment } : {}),
     pending: state.pending.map(item => item.batch),
     current: batch, reason: state.reason, fixReturn: state.fixReturn,

@@ -38,7 +38,7 @@ npm run acceptance -- --project D:/your-project
 node workflow.mjs check
 node workflow.mjs demo
 node workflow.mjs demo --commit task --failure
-node --test
+npm test
 ```
 
 示例先并行完成客服 API 与页面，再串行做依赖它们的测试。feature 模式将这两批合成一个提交点，task 模式每批进入提交点。
@@ -100,7 +100,15 @@ node D:/learn/project/yd-workflow/workflow.mjs dispatch --project D:/your-projec
 | W7b 提交 | 按文件暂存，`precommit` 通过后执行一次本地 git commit，再 `next` 验证提交 |
 | W8 交付 | 全测 verify、分支 review、审计 verify，最后 `next --note "文档核对及已知限制"` |
 
-可在项目根目录配置 [workflow.checks.json](examples/workflow.checks.json) 固定四种检查命令。执行器在初始化时读取，只比对命令，不会自动执行。示例检查脚本名需要按项目实际创建。程序退出 0 才会记录成功，证据与 Git 内容快照绑定。CLI 无法判断测试是否充分，宿主必须对照真实验收标准选择测试。测试日志保留在目标 `.workflow/checks/`，完成后生成 `.workflow/delivery.md`。
+可在项目根目录配置 [四项固定命令](examples/workflow.checks.json)。执行器在初始化时读取配置，核对宿主显式传入的命令。批测和回归也可以按任务选择命令，见[本仓配置](workflow.checks.json)。
+
+| 阶段 | 本仓配置 | 执行方式 |
+| --- | --- | --- |
+| 批测和回归 | `"host"` | 由宿主按验收条件选择对应测试，通过 `verify --` 显式运行 |
+| 交付全测 | `["node", "ci/check-all.mjs"]` | 运行后端、前端、Android 和基础设施检查。加 `--skip-android` 只能用于局部验证 |
+| 交付审计 | `["node", "ci/check-audit.mjs"]` | 审计三个 npm 项目的生产依赖，扫描业务敏感信息 |
+
+测试日志保留在目标 `.workflow/checks/`。工作流会核对退出码、阶段、原始命令、批次所属提交点、Git 快照和文件摘要。重测后以最后一次通过的记录为准。宿主仍须逐条核对测试能否覆盖验收条件。
 
 Windows 下 verify 直接调用可执行程序。组合检查可写成 Node 脚本，通过 spawnSync 顺序运行各检查，任何检查失败都返回非零。也可显式运行 `powershell.exe -NoProfile -File scripts/check.ps1`，脚本需传播失败退出码。
 
@@ -108,11 +116,11 @@ Windows 下 verify 直接调用可执行程序。组合检查可写成 Node 脚�
 
 - 每批仅一个功能。依赖结果必须在前一批通过后才能使用。
 - feature 模式在功能结束或累计新增加删除行数达到 800 时进入提交点，task 模式每批进入。
-- 每提交点独立审查一轮，修复后回归。同一快照已落盘的报告在进程中断后可恢复。
+- 每提交点独立审查一轮，修复后回归。中断后恢复同一快照的报告时，核对独立读仓来源和 Git 对象。普通轮次拒绝模拟报告。仅隔离实验在初始化时显式使用 `--rehearsal`，演练只能读取模拟报告，下一轮须重新指定。
 - 批测失败回批测，审查、回归和提交失败修复后回回归。同一来源连续失败三次暂停。
 - 中断后用 status 和 dispatch 恢复当前节点。block --reason 暂停，resume --note 恢复。
 - W7a 之后要补改文件可 retest 返回批测，提交前有补改可 retest 返回回归。
-- 所有任务完成且没有未提交批次才进入交付。交付要求全测、分支审查、审计和覆盖说明。
+- 所有任务完成且没有未提交批次才进入交付。交付要求全测、分支审查、审计和覆盖说明。分支终审发现阻塞项后，修复补交必须是本轮最后一笔提交，需重新全测并审计。新增任务留到下一轮。
 
 真实审查需要已登录的 Codex CLI。保留当前 Codex 配置中的模型。审查材料包括完整文本 diff，疑似凭据、二进制或过大的材料会在本地中止，相关检测不能替代人工敏感信息核对。
 

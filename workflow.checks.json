@@ -1,0 +1,6 @@
+{
+  "batch": "host",
+  "regression": "host",
+  "full": ["node", "ci/check-all.mjs"],
+  "audit": ["node", "ci/check-audit.mjs"]
+}

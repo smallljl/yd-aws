@@ -90,14 +90,30 @@ for (const [name, text] of [
 check(/^name:\s*CI\s*$/m.test(ciText), 'ci.yml 缺少 name: CI');
 check(/pull_request:/.test(ciText), 'ci.yml 缺少 pull_request 触发');
 check(/branches:\s*\[main\]/.test(ciText), 'ci.yml 缺少 main 分支触发');
-for (const job of ['server:', 'app-view:', 'android:']) {
-  check(ciText.includes(job), `ci.yml 缺少 job ${job}`);
-}
-check(ciText.includes('working-directory: apps/server'), 'ci.yml server job 未指定工作目录');
-check(ciText.includes('working-directory: apps/app-view'), 'ci.yml app-view job 未指定工作目录');
-check(ciText.includes('working-directory: apps/android'), 'ci.yml android job 未指定工作目录');
-for (const command of ['npm ci', 'npm run typecheck', 'npm test', 'npm run build']) {
-  check(ciText.includes(command), `ci.yml 缺少命令: ${command}`);
+// 按 job 分别核对，防止其他模块的同名命令掩盖漏测。
+const appCommands = ['npm ci', 'npm run typecheck', 'npm test', 'npm run build'];
+const requiredJobs = {
+  workflow: ['npm ci', 'npm run check', 'npm test', 'node ci/check-infra.mjs', 'node ci/check-audit.mjs'],
+  server: appCommands,
+  'app-view': appCommands,
+  android: ['gradle testDebugUnitTest assembleDebug --console=plain --no-daemon'],
+};
+const jobs = ciText.split(/^jobs:\s*$/m)[1]?.split(/\r?\n/) ?? [];
+for (const [name, commands] of Object.entries(requiredJobs)) {
+  const start = jobs.findIndex(line => line.trimEnd() === '  ' + name + ':');
+  check(start !== -1, 'ci.yml 缺少 job ' + name);
+  if (start === -1) continue;
+  const lines = [];
+  for (const line of jobs.slice(start + 1)) {
+    if (/^ {0,2}\S/.test(line)) break;
+    lines.push(line.trim());
+  }
+  if (name !== 'workflow') {
+    check(lines.includes('working-directory: apps/' + name), 'ci.yml 工作目录不匹配 ' + name);
+  }
+  for (const command of commands) {
+    check(lines.includes('- run: ' + command), 'ci.yml ' + name + ' 缺少命令 ' + command);
+  }
 }
 for (const action of [
   'actions/checkout@v4',
@@ -110,7 +126,6 @@ for (const action of [
   check(ciText.includes(action), `ci.yml 缺少 action: ${action}`);
 }
 check(ciText.includes("gradle-version: '8.9'"), 'ci.yml 未固定 Gradle 8.9');
-check(ciText.includes('testDebugUnitTest') && ciText.includes('assembleDebug'), 'ci.yml 缺少 Android 测试与构建任务');
 check(ciText.includes('concurrency:'), 'ci.yml 缺少 concurrency 配置');
 
 // 部署工作流关键字段与命令

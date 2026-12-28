@@ -18,7 +18,10 @@ import { runReview } from "./scripts/codex-review.mjs";
 import { deriveExperience, learningSummary, renderExperience } from "./scripts/experience.mjs";
 
 const source = dirname(fileURLToPath(import.meta.url));
-const booleanOptions = new Set(["full", "agents", "serial", "failure", "dry-run", "new-run", "ignore-experience", "compare", "experiment", "apply", "codex", "track", "no-track"]);
+const booleanOptions = new Set([
+  "full", "agents", "serial", "failure", "dry-run", "new-run", "ignore-experience",
+  "compare", "experiment", "apply", "codex", "track", "no-track", "rehearsal",
+]);
 function parse(argv) {
   const options = {};
   let command = [];
@@ -66,6 +69,7 @@ node workflow.mjs resume --project <项目> --note "..."
 省略 --project 时使用当前目录。plan 是只读预览。
 forecast 只读预演剩余任务在新一轮的串并行配对，兼容旧版项目，不计入实测。
 --agents --track 持续采集已交付的业务对照，下一轮可用 --no-track 关闭。score 只读复核长期并行收益。
+init --rehearsal 仅用于隔离演练，本轮只接收模拟审查且不计入真实收益。新轮次不会继承此选项。
 dispatch 输出指令供 AI 宿主执行。git commit 由宿主执行，next 校验结果。
 workers 在独立工作区执行显式命令，默认仅生成补丁。--apply 会合入工作区，不暂存或提交。
 --codex 显式调用本机 Codex，每个任务一次，会使用模型额度。
@@ -95,7 +99,8 @@ async function main() {
     doctor: ["project"], precommit: ["project"], forecast: ["project"],
     check: [], demo: ["serial", "failure", "commit"], plan: ["project", "agents", "serial", "compare", "ignore-experience"],
     workers: ["project", "apply", "codex"],
-    init: ["project", "agents", "serial", "experiment", "track", "no-track", "commit", "base", "new-run", "ignore-experience"],
+    init: ["project", "agents", "serial", "experiment", "track", "no-track", "commit", "base",
+      "new-run", "ignore-experience", "rehearsal"],
     status: ["project"], learn: ["project"], score: ["project"],
     dispatch: ["project", "full"], next: ["project", "result", "note"],
     verify: ["project", "kind"], review: ["project", "dry-run"],
@@ -168,6 +173,7 @@ async function main() {
     let state = readState(root);
     if (command === "init") {
       if (state && !options["new-run"]) {
+        requireThat(!options.rehearsal || state.rehearsal, "不能将已有轮次改为隔离演练");
         requireThat(!(options.track && !state.tracking) && !(options["no-track"] && state.tracking),
           "进行中的对照设置保持不变，请在交付后用 init --new-run 切换");
         requireThat(!options.experiment || state.experiment, "已有轮次不能中途开启对照，请交付后用 init --new-run --agents --experiment");
@@ -181,6 +187,7 @@ async function main() {
         base: options.base ? compareBase(root, options.base) : repo.head,
       });
       state.run = randomUUID();
+      if (options.rehearsal) state.rehearsal = true;
       state.tracking = !!(options.track || (previous?.tracking && !options.serial && !options["no-track"] && !options.experiment));
       state.experiment = Boolean(options.experiment || state.tracking);
       if (!git(root, ["ls-tree", "--name-only", repo.head, "--", ".workflow"])) {

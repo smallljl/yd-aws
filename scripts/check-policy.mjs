@@ -1,8 +1,13 @@
 import { lstatSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { requireThat } from "./engine.mjs";
 
 const phases = ["batch", "regression", "full", "audit"];
+
+// 批测和回归可由宿主按本批 AC 选命令。配置了策略的项目必须固定两项交付检查。
+function hostSelected(phase, args) {
+  return (phase === "batch" || phase === "regression") && args === "host";
+}
 
 // 可选约束。配置只负责比对，不能触发执行。verify 的命令仍须由宿主显式传入。
 export function readCheckPolicy(root) {
@@ -21,6 +26,10 @@ export function readCheckPolicy(root) {
   const policy = {};
   for (const phase of phases) {
     const args = data[phase];
+    if (hostSelected(phase, args)) {
+      policy[phase] = args;
+      continue;
+    }
     requireThat(Array.isArray(args) && args.length && args.every(arg =>
       typeof arg === "string" && arg.trim() && !arg.includes("\0")),
     "workflow.checks.json 的 " + phase + " 需要非空命令参数数组");
@@ -29,10 +38,25 @@ export function readCheckPolicy(root) {
   return policy;
 }
 
+export function matchesPolicy(state, phase, command) {
+  if (!Array.isArray(command) || !command.length || command.some(arg =>
+    typeof arg !== "string" || arg.includes("\0")) || !command[0].trim()) return false;
+  const expected = state.checkPolicy?.[phase];
+  return !state.checkPolicy || hostSelected(phase, expected) ||
+    (Array.isArray(expected) && JSON.stringify(expected) === JSON.stringify(command));
+}
+
 export function checkCommand(state, phase, command) {
-  if (!state.checkPolicy) return;
-  requireThat(JSON.stringify(command) === JSON.stringify(state.checkPolicy[phase]),
+  requireThat(matchesPolicy(state, phase, command),
     "命令与本轮固定的 " + phase + " 检查不一致，运行 dispatch 查看要求。本次未执行");
+  // Git Bash 可能将 /d /s /c 改写为盘符，cmd 随后仅打印提示符就以 0 退出。
+  // 只在执行前拦截，历史记录仍按当时实际收到的参数复核。
+  if (/^cmd(?:\.exe)?$/i.test(win32.basename(command[0]))) {
+    const control = command.findIndex(arg => /^\/[ck]/i.test(arg));
+    requireThat(control > 0 && /^\/c/i.test(command[control]) &&
+      (command[control].slice(2).trim() || command.slice(control + 1).some(arg => arg.trim())),
+    "cmd 缺少有效的 /c 执行参数，可能被终端改写为盘符。请直接调用 node 检查脚本，本次未执行");
+  }
 }
 
 export function requiredCheck(state) {
@@ -44,5 +68,7 @@ export function requiredCheck(state) {
     if (!state.delivery.full) phase = "full";
     else if (state.delivery.review && !state.delivery.audit) phase = "audit";
   }
-  if (phase) return { phase, command: state.checkPolicy[phase] };
+  if (phase && !hostSelected(phase, state.checkPolicy[phase])) {
+    return { phase, command: state.checkPolicy[phase] };
+  }
 }

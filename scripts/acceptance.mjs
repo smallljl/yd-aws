@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -117,8 +117,7 @@ try {
   save("running");
   run("工作流配置", ["workflow.mjs", "check"]);
   run("界面构建", ["scripts/build-web.mjs"]);
-  const files = readdirSync(join(root, "test")).filter(file => file.endsWith(".test.mjs")).sort();
-  const tap = run("完整测试", ["--test", "--test-reporter=tap", ...files.map(name => "test/" + name)]);
+  const tap = run("完整测试", ["scripts/run-tests.mjs", "--test-reporter=tap"]);
   const count = Number(tap.match(/^# pass (\d+)/m)?.[1]);
   assert.ok(count > 0 && /^# fail 0$/m.test(tap) && /^# skipped 0$/m.test(tap) &&
     /^# cancelled 0$/m.test(tap) && /^# todo 0$/m.test(tap), "测试未完整通过");
