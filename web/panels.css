@@ -1,0 +1,140 @@
+dialog {
+  padding: 0;
+  border: 1px solid #dbe4f3;
+  border-radius: 1rem;
+  box-shadow: 0 1rem 6rem #0c224749;
+  width: min(40rem, 93vw);
+  max-height: 86dvh;
+  color: #11182c;
+  font-size: max(1.06rem, 15px);
+}
+dialog::backdrop { background: #00142f69; backdrop-filter: blur(4px); }
+.panel { display: flex; flex-direction: column; max-height: 85dvh; }
+.panel header {
+  padding: 1.23rem 1.7rem;
+  border-bottom: 1px solid #dae1eb;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.panel h2 { font-size: 1.4em; }
+.panel h3 { display: flex; align-items: center; gap: .6rem; }
+.panel h3 svg { color: var(--blue); }
+.panel header button { width: 2.2rem; height: 2.2rem; color: #5b6982; }
+.panel-body { padding: 1.4rem 1.7rem 1.8rem; overflow: auto; overflow-wrap: anywhere; }
+.panel p { margin: .8em 0; line-height: 1.65; }
+.panel .help, .panel small { color: #526584; }
+.panel .help { margin-bottom: 0; }
+.panel .check-output { margin-top: 1rem; }
+.panel article + article { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
+.panel pre { background: #06172e; color: #eff6ff; padding: 1rem; white-space: pre-wrap; font-size: .92em; border-radius: .6rem; }
+.panel summary { cursor: pointer; color: var(--blue); margin: 1rem 0; }
+.read-proof {
+  display: grid;
+  gap: .36em;
+  color: #095d51;
+  background: #e7faf5;
+  padding: .9rem 1rem;
+  margin-top: .8rem;
+  border-radius: .8rem;
+}
+.read-proof strong { display: flex; align-items: center; gap: .5rem; }
+.read-proof span { font-family: monospace; }
+.option-row {
+  padding: 1rem .75rem;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  border-bottom: 1px solid #e0e6f0;
+  gap: 1rem;
+  text-align: left;
+  white-space: normal;
+  font-weight: 600;
+}
+.option-row small { display: block; font-weight: 400; margin-top: .18em; }
+.option-row svg:last-child, .option-row input { margin-left: auto; color: var(--blue); }
+.option-row input { width: 1.25em; height: 1.25em; accent-color: var(--blue); }
+.event-list { list-style: none; margin: 0; padding: 0; }
+.event-list li { border-bottom: 1px solid #dfe5ee; }
+.event-list button {
+  text-align: left;
+  white-space: normal;
+  align-items: baseline;
+  justify-content: flex-start;
+  word-break: break-word;
+  padding: .8rem .5rem;
+  line-height: 1.6;
+  width: 100%;
+}
+.event-list time { color: var(--blue); font-variant-numeric: tabular-nums; font-weight: 600; }
+.panel header button:hover, .event-list button:hover, button.option-row:hover { background: #edf4ff; }
+.panel table { text-align: left; width: 100%; border-collapse: collapse; }
+.panel td, .panel th { padding: .77rem .34rem; border-bottom: 1px solid var(--rule); }
+.panel th { font-size: .9em; color: #495674; font-weight: 500; }
+.diff-summary { border-radius: .65rem; background: #fff5df; padding: 1.1rem; margin-top: 1.4rem; }
+.diff-summary p { margin-bottom: 0; }
+.diff-summary svg { color: #c36b00 !important; }
+.diff-summary b { margin-left: auto; color: green; }
+.diff-summary b + b { margin: 0; color: #d32907; }
+.panel header h2 { margin-right: auto; }
+.panel header button:first-child { margin-right: .6rem; }
+.panel-body:has(.event-log) { padding-top: 0; }
+.log-filters { position: sticky; top: 0; background: white; padding: 1.2rem 0 .86rem; border-bottom: 1px solid #d9e1ed; z-index: 1; }
+.log-search {
+  display: flex;
+  align-items: center;
+  border: 1px solid #c9d4e4;
+  border-radius: .58rem;
+  padding: .62rem .85rem;
+  gap: .7rem;
+  color: #556582;
+}
+.log-search svg { width: 1.16em; height: 1.16em; }
+.log-search input { background: none; border: none; outline: none; padding: 0; width: 100%; font-size: .95em; }
+.log-search:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px #0657fa16; }
+.log-options { display: flex; align-items: center; margin-top: .82rem; gap: .65rem; color: #546582; font-size: .9em; }
+.log-options span { margin-left: auto; }
+.log-options select, .log-options .filter {
+  background: #f4f7fb;
+  padding: .44em .7em;
+  height: 2.4em;
+  gap: .4em;
+  border-radius: .5em;
+  border: 0;
+  cursor: pointer;
+}
+.log-options .filter:hover, .log-options .filter[aria-pressed=true] { color: var(--blue); background: #e1eeff; }
+.filter svg { width: 1.05em; height: 1.05em; }
+.no-events { display: grid; gap: 1.25rem; place-items: center; color: #5a6984; padding: 3rem 0; }
+.event-results { margin: 0; padding: .25rem 0; list-style: none; }
+.event-results li { border-bottom: 1px solid #e0e6ef; padding: .3rem 0; }
+.event-results li:last-child { border-bottom: 0; }
+.event-results [data-event-index] {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 3em 1fr 1.3em;
+  gap: .65em;
+  text-align: left;
+  white-space: normal;
+  padding: .9em .75em;
+}
+.event-results [data-event-index]:hover { background: #f6f9ff; }
+.event-results [aria-current=step] { background: #eaf2ff; }
+.event-results [data-event-index] svg { width: 1.2em; color: #6680aa; }
+.log-index { color: #0055f0; background: #deebff; text-align: center; align-self: start; padding: .18em 0; border-radius: .4em; font-size: .92em; font-weight: 600; }
+.issue .log-index { color: #b63613; background: #ffebdc; }
+.log-entry { display: grid; min-width: 0; gap: .35em; color: #455674; font-size: .91em; }
+.log-entry strong { display: flex; align-items: baseline; color: #0b1527; font-size: 1.1em; }
+.log-entry time { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 400; color: #5c6c87; font-size: .85em; }
+.log-entry small { font-size: .96em; white-space: pre-wrap; }
+.log-source { margin: 0 0 .65em 5em; font-size: .89em; color: var(--blue); gap: .4em; }
+.log-source:hover { text-decoration: underline; }
+.log-source svg { width: 1em; height: 1em; }
+@media (max-width: 500px) {
+  .panel-body:has(.event-log) { padding-inline: .9rem; }
+  .event-results [data-event-index] { grid-template-columns: 2.7em 1fr 1em; padding-inline: .25em; }
+  .log-options { gap: .32em; font-size: .84em; }
+  .log-options select, .log-options .filter { padding-inline: .48em; }
+  .log-source { margin-left: 3.7em; }
+}

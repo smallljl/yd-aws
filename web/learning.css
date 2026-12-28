@@ -1,0 +1,162 @@
+.batch-diff {
+  display: grid;
+  gap: .5em;
+  border: 1px solid #c7dbff;
+  background: #f4f8ff;
+  border-radius: .9em;
+  padding: 1em 1.3em;
+}
+.batch-diff h3 { display: flex; align-items: center; justify-content: space-between; }
+.batch-diff h3 small { font-size: .78em; color: #0054d9; }
+.batch-diff div { display: grid; grid-template-columns: 5em minmax(0, 1fr); color: #536580; }
+.batch-diff div:last-child { color: #0054d9; }
+.learning-note, .batch-diff strong { overflow-wrap: anywhere; }
+.learning-dialog { width: min(45em, 93vw); }
+.learning-empty { display: grid; gap: 1rem; justify-items: center; text-align: center; padding: 1.5em 1em; }
+.learning-empty > svg { width: 3em; height: 3em; color: var(--blue); }
+.learning-empty p { max-width: 29em; margin: 0; color: #556682; }
+.learning { display: grid; gap: 1em; grid-template-columns: minmax(0, 1fr); }
+.learning small { font-size: .88em; }
+.panel .simulation-note {
+  border-left: .22em solid #df951b;
+  padding: .52em .8em;
+  background: #fff8e8;
+  color: #81500c;
+}
+.learning-selection, .learning-selection label, .learning-links { display: flex; align-items: center; flex-wrap: wrap; gap: .55em; }
+.learning-selection { justify-content: space-between; }
+.learning-selection label { font-weight: 600; max-width: 100%; }
+.learning-selection select {
+  color: #14233f;
+  max-width: min(19em, 58vw);
+  border: 1px solid #d5dfec;
+  border-radius: .5em;
+  padding: .4em .7em;
+  background: #fff;
+}
+.learning-strategy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .8em;
+  padding: 1.2em 1.4em;
+  border-radius: .9em;
+  color: #fff;
+  background: radial-gradient(ellipse at 86% 36%, #1356ad, transparent 53%), #071f41;
+}
+.learning-strategy h3 { font-size: 1.48em; margin-top: .16em; }
+.learning-strategy small { color: #bedfff; grid-column: 1 / -1; }
+.learning-strategy p { overflow-wrap: anywhere; margin: .4em 0 0; line-height: 1.52; font-size: .96em; }
+.learning-strategy > svg { align-self: center; color: #87eaff; width: 3.5em; height: 3.5em; stroke-width: 1.45; }
+.learning-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); text-align: center; }
+.learning-totals div + div { border-left: 1px solid #dce3ec; }
+.learning-totals dt { color: #526584; font-size: .87em; }
+.learning-totals dd { font-size: 1.28em; font-weight: 650; font-variant-numeric: tabular-nums; }
+.learning-group { padding-top: 1em; border-top: 1px solid #e2e8f2; }
+.learning-group + .learning-group { margin-top: 1.05em; }
+.learning-group h3 { margin-bottom: .45em; font-size: 1.04em; }
+.learning-group h3 svg { width: 1.15em; height: 1.15em; }
+.throughput { font-variant-numeric: tabular-nums; }
+.trial-result {
+  display: grid;
+  gap: .6em;
+  padding: 1em 1.15em;
+  border-radius: .8em;
+  background: #f1f6ff;
+  line-height: 1.5;
+}
+.trial-headline, .assessment-headline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25em;
+  color: #0e397b;
+}
+.trial-headline strong, .trial-assessment small { text-wrap: balance; }
+.trial-result code { color: #064eae; white-space: normal; }
+.trial-progress { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25em; }
+.trial-progress span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-size: .86em;
+  color: #4c5d78;
+}
+.trial-progress strong { color: #184686; }
+.trial-progress progress {
+  display: block;
+  width: 100%;
+  height: .38em;
+  border: 0;
+  margin: .35em 0;
+  background: #d7e4f8;
+  accent-color: var(--blue);
+  border-radius: 1em;
+  overflow: hidden;
+}
+.trial-progress progress::-webkit-progress-bar { background: #d7e4f8; }
+.trial-progress progress::-webkit-progress-value { background: var(--blue); }
+.trial-assessment {
+  display: grid;
+  gap: .35em;
+  margin: .65em 0 1em;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.trial-assessment h4 { margin: 0; font-size: 1em; }
+.assessment-headline strong { color: #0054d9; font-size: .93em; }
+.trial-assessment[data-status="passed"] .assessment-headline strong { color: #047857; }
+.trial-assessment[data-status="review"] .assessment-headline strong { color: #a65300; }
+.trial-assessment .trial-progress {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: .3em;
+}
+.trial-assessment .trial-progress strong { white-space: nowrap; }
+.throughput summary { margin: .8em 0 0; font-size: .9em; }
+.throughput table { font-size: .92em; }
+.throughput th, .throughput td { padding: .6em .3em; }
+.throughput td:not(:first-child), .throughput th:not(:first-child) { text-align: right; }
+.throughput p { margin: .5em 0; font-size: .94em; }
+.trial-pairs table { table-layout: fixed; }
+.trial-pairs th:first-child { width: 26%; }
+.trial-pairs tbody th { font-family: monospace; font-weight: 500; }
+.trial-pairs td small { display: block; margin-bottom: .12em; }
+.raw-throughput small { display: block; margin-top: .6em; line-height: 1.6; }
+.learning-link {
+  background: #e9f1ff;
+  color: #034bc5;
+  padding: .4em .65em;
+  gap: .3em;
+  font-size: .87em;
+}
+.learning-link:hover { background: #cee3ff; }
+.learning-link svg, .learning-check svg { width: 1.07em; height: 1.07em; }
+.learning-note { display: grid; gap: .4em; margin-top: .6em; justify-items: start; }
+.learning-note p { margin: 0; white-space: pre-wrap; }
+.learning-check { margin-top: .45em; background: #f4f7fc; border-radius: .6em; }
+.learning-check summary {
+  margin: 0;
+  padding: .72em;
+  color: #162945;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .7em;
+}
+.learning-check summary span:last-child { color: #516784; font-size: .87em; }
+.learning-check summary code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.learning-check:not([open]) svg { transform: rotate(-90deg); }
+.learning-check pre { max-height: 14em; overflow: auto; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .sidebar button { width: min(3.46rem, 12.3vw); }
+  .learning-dialog .panel-body { padding: 1rem; }
+  .learning-strategy { padding: 1em; }
+  .learning-strategy > svg { width: 2.25em; height: 2.25em; }
+  .learning-totals dt { font-size: .8em; }
+  .learning-totals dd { font-size: 1.08em; }
+  .trial-result { padding: .8em; }
+  .trial-progress { gap: .75em; }
+  .trial-assessment .trial-progress span { flex-direction: column; }
+  .throughput th, .throughput td { padding-inline: .13em; }
+  .throughput table { font-size: .87em; }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "yd-dynamic-workflow",
+  "version": "1.0.0",
+  "description": "基于 Better Stack 的 JavaScript 开发工作流",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node scripts/preview.mjs --dev",
+    "start": "node scripts/preview.mjs",
+    "build": "node scripts/build-web.mjs",
+    "test": "node --test",
+    "acceptance": "node scripts/acceptance.mjs",
+    "test:ui": "npm run build && node scripts/check-flow.mjs && node scripts/check-binding.mjs",
+    "check": "node workflow.mjs check && npm run build",
+    "demo": "node workflow.mjs demo",
+    "test:trial": "node scripts/check-trial.mjs",
+    "demo:trial": "node scripts/trial-lab.mjs",
+    "demo:learn": "node scripts/learning-lab.mjs",
+    "benchmark:history": "node scripts/replay-history.mjs",
+    "benchmark:parallel": "node scripts/benchmark-parallel.mjs",
+    "benchmark": "node scripts/benchmark.mjs",
+    "smoke:live": "node scripts/smoke-live.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1"
+  }
+}

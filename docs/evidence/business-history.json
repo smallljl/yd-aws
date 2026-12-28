@@ -1,0 +1,31 @@
+{
+  "versions": {
+    "v2": 8,
+    "dynamicJs1": 0
+  },
+  "legacy": {
+    "currentEvents": 866,
+    "snapshots": 99,
+    "rawEvents": 3992,
+    "distinctEvents": 1299,
+    "firstAt": "2026-11-11T05:27:06.344Z",
+    "lastAt": "2026-12-21T12:57:56.958Z",
+    "eventsWithBatchMode": 0,
+    "evidenceFiles": 5,
+    "rawCommandRecords": 1554,
+    "eligibleDevelopmentBatches": 0,
+    "gap": "历史事件缺少逐批派发模式，无法还原可比的串行与并行开发批次。"
+  },
+  "skipped": {
+    "excludedDirectories": 22,
+    "links": 0,
+    "noState": 1,
+    "unsupported": 0,
+    "unreadable": 0,
+    "malformed": 0,
+    "oversized": 0,
+    "invalidEvents": 0
+  },
+  "limits": "旧版事件按时间、来源节点、目标节点与结果近似去重。检查用时与调度计划不计入开发批次。",
+  "next": "新版项目分别运行 workflow.mjs learn 查看同功能已提交的代码批次，本次仅盘点新版项目数量。"
+}

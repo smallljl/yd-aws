@@ -1,0 +1,143 @@
+{
+  "scope": "三个隔离工作区的本地检查，含真实 Git 操作及模拟审查。排除建仓、模型推理与业务编码。",
+  "node": "v22.20.0",
+  "tree": "44b6ef74cdb51f31fd7de803b12243c421377ae6",
+  "rounds": 3,
+  "serialMs": 19245,
+  "parallelMs": 7690,
+  "reductionPct": 60,
+  "samples": [
+    {
+      "round": 1,
+      "mode": "serial",
+      "totalMs": 19245,
+      "jobs": [
+        {
+          "name": "learning",
+          "passed": 11,
+          "ms": 7079
+        },
+        {
+          "name": "delivery",
+          "passed": 1,
+          "ms": 7447
+        },
+        {
+          "name": "repository",
+          "passed": 5,
+          "ms": 4719
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "mode": "parallel",
+      "totalMs": 7703,
+      "jobs": [
+        {
+          "name": "learning",
+          "passed": 11,
+          "ms": 7242
+        },
+        {
+          "name": "delivery",
+          "passed": 1,
+          "ms": 7700
+        },
+        {
+          "name": "repository",
+          "passed": 5,
+          "ms": 5146
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "mode": "parallel",
+      "totalMs": 7690,
+      "jobs": [
+        {
+          "name": "learning",
+          "passed": 11,
+          "ms": 7137
+        },
+        {
+          "name": "delivery",
+          "passed": 1,
+          "ms": 7687
+        },
+        {
+          "name": "repository",
+          "passed": 5,
+          "ms": 5016
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "mode": "serial",
+      "totalMs": 19157,
+      "jobs": [
+        {
+          "name": "learning",
+          "passed": 11,
+          "ms": 6865
+        },
+        {
+          "name": "delivery",
+          "passed": 1,
+          "ms": 7448
+        },
+        {
+          "name": "repository",
+          "passed": 5,
+          "ms": 4844
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "mode": "serial",
+      "totalMs": 19604,
+      "jobs": [
+        {
+          "name": "learning",
+          "passed": 11,
+          "ms": 6852
+        },
+        {
+          "name": "delivery",
+          "passed": 1,
+          "ms": 7783
+        },
+        {
+          "name": "repository",
+          "passed": 5,
+          "ms": 4969
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "mode": "parallel",
+      "totalMs": 7599,
+      "jobs": [
+        {
+          "name": "learning",
+          "passed": 11,
+          "ms": 7251
+        },
+        {
+          "name": "delivery",
+          "passed": 1,
+          "ms": 7596
+        },
+        {
+          "name": "repository",
+          "passed": 5,
+          "ms": 5052
+        }
+      ]
+    }
+  ]
+}

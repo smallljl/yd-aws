@@ -1,0 +1,37 @@
+.event-bar [data-tone="attention"] { --tone: #ffc46a; }
+.event-bar [data-tone="failure"] { --tone: #ff8596; }
+
+.event-track i[data-tone] {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: .48em;
+  height: .48em;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 0 1.5px #081935;
+}
+
+.event-preview {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(100% + 1.8em);
+  /* 左右两端与轨道齐边，中间位置居中，窄屏也不会被面板裁掉。 */
+  left: var(--position);
+  transform: translateX(calc(-1 * var(--position)));
+  width: min(100%, 12.5em);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: .25em .6em;
+  padding: .65em .85em;
+  border: 1px solid #69c8ff80;
+  border-radius: .72em;
+  background: linear-gradient(145deg, #153762, #081a36);
+  box-shadow: 0 .5em 1.6em #010b22a8;
+  color: #f0f8ff;
+  font-size: clamp(12px, 1.45cqw, 17px);
+  pointer-events: none;
+}
+
+.event-preview b { color: var(--tone, #7eefff); }
+.event-preview time { justify-self: end; color: #bed4ed; }
+.event-preview strong { grid-column: 1 / -1; font-weight: 600; overflow-wrap: anywhere; }

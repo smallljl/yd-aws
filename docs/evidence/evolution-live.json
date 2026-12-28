@@ -1,0 +1,184 @@
+{
+  "run": "39d05bbf-c5c9-440b-99c3-615c4427c7e8",
+  "status": "done",
+  "head": "5115481dce3ffa242ec9e7f98ae726126471aab6",
+  "steps": [
+    {
+      "from": "01-init",
+      "to": "02-plan",
+      "event": "init",
+      "status": "running",
+      "at": "2026-12-25T09:11:23.293Z"
+    },
+    {
+      "from": "02-plan",
+      "to": "03-implement",
+      "event": "plan",
+      "status": "running",
+      "at": "2026-12-25T09:11:23.394Z"
+    },
+    {
+      "from": "03-implement",
+      "to": "06-batch-qa",
+      "event": "implemented",
+      "status": "running",
+      "at": "2026-12-25T09:11:23.492Z"
+    },
+    {
+      "from": "06-batch-qa",
+      "to": "07-consolidate",
+      "event": "verified",
+      "status": "running",
+      "at": "2026-12-25T09:11:23.912Z",
+      "verify": {
+        "check": "batch",
+        "exit": 0,
+        "tree": "8ec4bbb93e0d4bfeda9d1392b985f35c23ffe9ad",
+        "durationMs": 46
+      }
+    },
+    {
+      "from": "07-consolidate",
+      "to": "02-plan",
+      "event": "consolidated",
+      "status": "running",
+      "at": "2026-12-25T09:11:24.385Z"
+    },
+    {
+      "from": "02-plan",
+      "to": "03-implement",
+      "event": "plan",
+      "status": "running",
+      "at": "2026-12-25T09:11:24.491Z"
+    },
+    {
+      "from": "03-implement",
+      "to": "06-batch-qa",
+      "event": "implemented",
+      "status": "running",
+      "at": "2026-12-25T09:11:24.590Z"
+    },
+    {
+      "from": "06-batch-qa",
+      "to": "07-consolidate",
+      "event": "verified",
+      "status": "running",
+      "at": "2026-12-25T09:11:25.021Z",
+      "verify": {
+        "check": "batch",
+        "exit": 0,
+        "tree": "a1b3114a4c9b18a67208dd26dc940a463819bc4a",
+        "durationMs": 62
+      }
+    },
+    {
+      "from": "07-consolidate",
+      "to": "04-review",
+      "event": "consolidated",
+      "status": "running",
+      "at": "2026-12-25T09:11:25.493Z"
+    },
+    {
+      "from": "04-review",
+      "to": "08-regression",
+      "event": "reviewed",
+      "status": "running",
+      "at": "2026-12-25T09:12:08.399Z",
+      "review": {
+        "scope": "point",
+        "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+        "file": ".workflow/reviews/39d05bbf-c5c9-440b-99c3-615c4427c7e8/cp-1.json",
+        "blockers": [],
+        "blockingFiles": [],
+        "durationMs": 42248,
+        "verdict": "pass",
+        "point": 1
+      },
+      "report": {
+        "summary": "基于所提供的 diff，未发现明确缺陷。FAQ 查询符合 AC-01，未命中时返回空引用数组，测试覆盖正常查询、未命中及引用数组隔离。因本地读取工具不可用，未能独立核对提交内容，未执行测试。",
+        "findings": []
+      }
+    },
+    {
+      "from": "08-regression",
+      "to": "09-commit",
+      "event": "verified",
+      "status": "running",
+      "at": "2026-12-25T09:12:08.806Z",
+      "verify": {
+        "check": "regression",
+        "exit": 0,
+        "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+        "durationMs": 47
+      }
+    },
+    {
+      "from": "09-commit",
+      "to": "02-plan",
+      "event": "committed",
+      "status": "running",
+      "at": "2026-12-25T09:12:09.160Z"
+    },
+    {
+      "from": "02-plan",
+      "to": "10-deliver",
+      "event": "plan",
+      "status": "running",
+      "at": "2026-12-25T09:12:09.262Z"
+    },
+    {
+      "from": "10-deliver",
+      "to": "10-deliver",
+      "event": "full",
+      "status": "running",
+      "at": "2026-12-25T09:12:09.734Z",
+      "verify": {
+        "check": "full",
+        "exit": 0,
+        "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+        "durationMs": 48
+      }
+    },
+    {
+      "from": "10-deliver",
+      "to": "10-deliver",
+      "event": "reviewed",
+      "status": "running",
+      "at": "2026-12-25T09:12:45.791Z",
+      "review": {
+        "scope": "branch",
+        "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+        "file": ".workflow/reviews/39d05bbf-c5c9-440b-99c3-615c4427c7e8/delivery.json",
+        "blockers": [],
+        "blockingFiles": [],
+        "durationMs": 35535,
+        "verdict": "pass",
+        "point": 2
+      },
+      "report": {
+        "summary": "基于所提供的 diff，FAQ 查询正确处理命中和未命中场景，测试覆盖 AC-01 及引用数组隔离，未发现明确的正确性、接口契约、安全或回归问题。本地命令工具不可用，未能独立核对提交范围，未执行待审代码。",
+        "findings": []
+      }
+    },
+    {
+      "from": "10-deliver",
+      "to": "10-deliver",
+      "event": "audit",
+      "status": "running",
+      "at": "2026-12-25T09:12:46.295Z",
+      "verify": {
+        "check": "audit",
+        "exit": 0,
+        "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+        "durationMs": 48
+      }
+    },
+    {
+      "from": "10-deliver",
+      "to": "10-deliver",
+      "event": "delivered",
+      "status": "done",
+      "at": "2026-12-25T09:12:46.581Z"
+    }
+  ]
+}

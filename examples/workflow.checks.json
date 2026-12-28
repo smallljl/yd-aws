@@ -1,0 +1,6 @@
+{
+  "batch": ["node", "scripts/check-batch.mjs"],
+  "regression": ["node", "scripts/check-regression.mjs"],
+  "full": ["node", "scripts/check-all.mjs"],
+  "audit": ["node", "scripts/check-audit.mjs"]
+}

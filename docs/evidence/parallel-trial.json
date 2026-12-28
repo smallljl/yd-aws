@@ -1,0 +1,186 @@
+{
+  "source": "npm run demo:trial",
+  "simulated": true,
+  "scope": "同日隔离 Git 仓库，真实进程与校验，模拟审查。每次 2 轮共 20 个区域订单任务。",
+  "unit": "从派发到批测收口的每项毫秒数，中位数。计算重叠由成员进程内部单独记录。",
+  "limits": "未调用开发或审查模型，不含提交点审查或交付用时，不代表长期业务收益。各次运行负载和分组顺序不同。",
+  "runs": [
+    {
+      "series": 1,
+      "label": "初版隔离执行",
+      "runs": 2,
+      "days": 0,
+      "serialMs": 1417.5,
+      "parallelMs": 1293,
+      "reductionPct": 8.8,
+      "paired": 5,
+      "confirmedOverlap": 5,
+      "wins": 5,
+      "serialRework": 0,
+      "parallelRework": 0,
+      "fallback": 0,
+      "unconfirmed": 0,
+      "excluded": 0,
+      "pairs": [
+        {
+          "round": 1,
+          "serialBatch": 2,
+          "parallelBatch": 1,
+          "serialMs": 1393.5,
+          "parallelMs": 1296.5,
+          "computationOverlapMs": 210
+        },
+        {
+          "round": 1,
+          "serialBatch": 4,
+          "parallelBatch": 3,
+          "serialMs": 1403,
+          "parallelMs": 1288.5,
+          "computationOverlapMs": 208
+        },
+        {
+          "round": 1,
+          "serialBatch": 5,
+          "parallelBatch": 6,
+          "serialMs": 1417.5,
+          "parallelMs": 1293,
+          "computationOverlapMs": 205
+        },
+        {
+          "round": 2,
+          "serialBatch": 2,
+          "parallelBatch": 1,
+          "serialMs": 1438,
+          "parallelMs": 1290,
+          "computationOverlapMs": 208
+        },
+        {
+          "round": 2,
+          "serialBatch": 3,
+          "parallelBatch": 4,
+          "serialMs": 1425.5,
+          "parallelMs": 1327.5,
+          "computationOverlapMs": 220
+        }
+      ]
+    },
+    {
+      "series": 2,
+      "label": "并发准备和收集",
+      "runs": 2,
+      "days": 0,
+      "serialMs": 1381.5,
+      "parallelMs": 1309,
+      "reductionPct": 5.2,
+      "paired": 5,
+      "confirmedOverlap": 5,
+      "wins": 4,
+      "serialRework": 0,
+      "parallelRework": 0,
+      "fallback": 0,
+      "unconfirmed": 0,
+      "excluded": 0,
+      "pairs": [
+        {
+          "round": 1,
+          "serialBatch": 1,
+          "parallelBatch": 2,
+          "serialMs": 1547.5,
+          "parallelMs": 1347.5,
+          "computationOverlapMs": 257
+        },
+        {
+          "round": 1,
+          "serialBatch": 4,
+          "parallelBatch": 3,
+          "serialMs": 1377.5,
+          "parallelMs": 1380,
+          "computationOverlapMs": 265
+        },
+        {
+          "round": 1,
+          "serialBatch": 6,
+          "parallelBatch": 5,
+          "serialMs": 1447,
+          "parallelMs": 1309,
+          "computationOverlapMs": 230
+        },
+        {
+          "round": 2,
+          "serialBatch": 2,
+          "parallelBatch": 1,
+          "serialMs": 1346,
+          "parallelMs": 1301.5,
+          "computationOverlapMs": 254
+        },
+        {
+          "round": 2,
+          "serialBatch": 3,
+          "parallelBatch": 4,
+          "serialMs": 1381.5,
+          "parallelMs": 1227,
+          "computationOverlapMs": 211
+        }
+      ]
+    },
+    {
+      "series": 3,
+      "label": "区分演练与普通开发",
+      "runs": 2,
+      "days": 0,
+      "serialMs": 1343,
+      "parallelMs": 1223.5,
+      "reductionPct": 8.9,
+      "paired": 5,
+      "confirmedOverlap": 5,
+      "wins": 5,
+      "serialRework": 0,
+      "parallelRework": 0,
+      "fallback": 0,
+      "unconfirmed": 0,
+      "excluded": 0,
+      "pairs": [
+        {
+          "round": 1,
+          "serialBatch": 2,
+          "parallelBatch": 1,
+          "serialMs": 1329.5,
+          "parallelMs": 1219,
+          "computationOverlapMs": 209
+        },
+        {
+          "round": 1,
+          "serialBatch": 3,
+          "parallelBatch": 4,
+          "serialMs": 1338,
+          "parallelMs": 1223.5,
+          "computationOverlapMs": 217
+        },
+        {
+          "round": 1,
+          "serialBatch": 6,
+          "parallelBatch": 5,
+          "serialMs": 1343,
+          "parallelMs": 1189,
+          "computationOverlapMs": 214
+        },
+        {
+          "round": 2,
+          "serialBatch": 2,
+          "parallelBatch": 1,
+          "serialMs": 1346,
+          "parallelMs": 1246.5,
+          "computationOverlapMs": 241
+        },
+        {
+          "round": 2,
+          "serialBatch": 4,
+          "parallelBatch": 3,
+          "serialMs": 1374.5,
+          "parallelMs": 1230.5,
+          "computationOverlapMs": 217
+        }
+      ]
+    }
+  ]
+}

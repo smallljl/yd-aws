@@ -1,0 +1,219 @@
+{
+  "simulated": true,
+  "scope": "隔离样例，模拟审查，非长期业务收益",
+  "batches": [
+    {
+      "round": 1,
+      "batch": 1,
+      "mode": "serial",
+      "overlapMs": 0,
+      "durationMs": {
+        "prepare": 107,
+        "execute": 482,
+        "collect": 114,
+        "mergeCheck": 398
+      }
+    },
+    {
+      "round": 1,
+      "batch": 2,
+      "mode": "parallel",
+      "overlapMs": 203,
+      "durationMs": {
+        "prepare": 107,
+        "execute": 254,
+        "collect": 110,
+        "mergeCheck": 417
+      }
+    },
+    {
+      "round": 1,
+      "batch": 3,
+      "mode": "parallel",
+      "overlapMs": 209,
+      "durationMs": {
+        "prepare": 109,
+        "execute": 267,
+        "collect": 127,
+        "mergeCheck": 395
+      }
+    },
+    {
+      "round": 1,
+      "batch": 4,
+      "mode": "serial",
+      "overlapMs": 0,
+      "durationMs": {
+        "prepare": 107,
+        "execute": 479,
+        "collect": 115,
+        "mergeCheck": 398
+      }
+    },
+    {
+      "round": 1,
+      "batch": 5,
+      "mode": "serial",
+      "overlapMs": 0,
+      "durationMs": {
+        "prepare": 109,
+        "execute": 495,
+        "collect": 115,
+        "mergeCheck": 437
+      }
+    },
+    {
+      "round": 1,
+      "batch": 6,
+      "mode": "parallel",
+      "overlapMs": 211,
+      "durationMs": {
+        "prepare": 119,
+        "execute": 264,
+        "collect": 142,
+        "mergeCheck": 403
+      }
+    },
+    {
+      "round": 2,
+      "batch": 1,
+      "mode": "parallel",
+      "overlapMs": 219,
+      "durationMs": {
+        "prepare": 112,
+        "execute": 270,
+        "collect": 120,
+        "mergeCheck": 403
+      }
+    },
+    {
+      "round": 2,
+      "batch": 2,
+      "mode": "serial",
+      "overlapMs": 0,
+      "durationMs": {
+        "prepare": 136,
+        "execute": 488,
+        "collect": 122,
+        "mergeCheck": 434
+      }
+    },
+    {
+      "round": 2,
+      "batch": 3,
+      "mode": "parallel",
+      "overlapMs": 224,
+      "durationMs": {
+        "prepare": 117,
+        "execute": 279,
+        "collect": 132,
+        "mergeCheck": 423
+      }
+    },
+    {
+      "round": 2,
+      "batch": 4,
+      "mode": "serial",
+      "overlapMs": 0,
+      "durationMs": {
+        "prepare": 111,
+        "execute": 469,
+        "collect": 123,
+        "mergeCheck": 497
+      }
+    }
+  ],
+  "trial": {
+    "enrolled": true,
+    "simulated": true,
+    "serial": 5,
+    "parallel": 5,
+    "paired": 5,
+    "target": 5,
+    "runs": 2,
+    "runTarget": 2,
+    "days": 0,
+    "comparable": true,
+    "serialMs": 1272,
+    "parallelMs": 1122,
+    "reductionPct": 11.8,
+    "serialRework": 0,
+    "parallelRework": 0,
+    "overlap": 5,
+    "fallback": 0,
+    "unconfirmed": 0,
+    "excluded": 0,
+    "actualPairs": 5,
+    "actualRuns": 2,
+    "wins": 5,
+    "pairs": [
+      {
+        "run": "d7ea58bc-21e5-43b4-a599-46d360d7baac",
+        "serialBatch": 1,
+        "parallelBatch": 2,
+        "serialMs": 1191.5,
+        "parallelMs": 1115,
+        "serialRework": false,
+        "parallelRework": false,
+        "overlap": true,
+        "fallback": false,
+        "first": 1798360819651,
+        "last": 1798360824476
+      },
+      {
+        "run": "d7ea58bc-21e5-43b4-a599-46d360d7baac",
+        "serialBatch": 4,
+        "parallelBatch": 3,
+        "serialMs": 1199.5,
+        "parallelMs": 1102,
+        "serialRework": false,
+        "parallelRework": false,
+        "overlap": true,
+        "fallback": false,
+        "first": 1798360824695,
+        "last": 1798360829523
+      },
+      {
+        "run": "d7ea58bc-21e5-43b4-a599-46d360d7baac",
+        "serialBatch": 5,
+        "parallelBatch": 6,
+        "serialMs": 1272,
+        "parallelMs": 1131,
+        "serialRework": false,
+        "parallelRework": false,
+        "overlap": true,
+        "fallback": false,
+        "first": 1798360829744,
+        "last": 1798360834777
+      },
+      {
+        "run": "5ecbf063-7d9e-46bc-b371-b9dda6440330",
+        "serialBatch": 2,
+        "parallelBatch": 1,
+        "serialMs": 1290.5,
+        "parallelMs": 1122,
+        "serialRework": false,
+        "parallelRework": false,
+        "overlap": true,
+        "fallback": false,
+        "first": 1798360838981,
+        "last": 1798360844025
+      },
+      {
+        "run": "5ecbf063-7d9e-46bc-b371-b9dda6440330",
+        "serialBatch": 4,
+        "parallelBatch": 3,
+        "serialMs": 1318,
+        "parallelMs": 1131.5,
+        "serialRework": false,
+        "parallelRework": false,
+        "overlap": true,
+        "fallback": false,
+        "first": 1798360844247,
+        "last": 1798360849371
+      }
+    ],
+    "reason": "并行组在 5 对中有 5 对更快。降级成本计入原组。",
+    "recommendation": "本组观察到提速，仍需结合样本跨度与项目复杂度判断。"
+  }
+}

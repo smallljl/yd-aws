@@ -1,0 +1,242 @@
+{
+  "status": "completed",
+  "startedAt": "2026-12-27T08:43:41.980Z",
+  "node": "v22.20.0",
+  "platform": "win32",
+  "steps": [
+    {
+      "name": "工作流配置",
+      "log": ".scratch/acceptance-0.log",
+      "durationMs": 82
+    },
+    {
+      "name": "界面构建",
+      "log": ".scratch/acceptance-1.log",
+      "durationMs": 228
+    },
+    {
+      "name": "完整测试",
+      "log": ".scratch/acceptance-2.log",
+      "durationMs": 50106
+    },
+    {
+      "name": "离线回放",
+      "log": ".scratch/acceptance-3.log",
+      "durationMs": 3455
+    },
+    {
+      "name": "实时绑定与项目体检",
+      "log": ".scratch/acceptance-4.log",
+      "durationMs": 10249
+    },
+    {
+      "name": "对照数据与三种屏宽",
+      "log": ".scratch/acceptance-5.log",
+      "durationMs": 3416
+    }
+  ],
+  "finishedAt": "2026-12-27T08:44:50.126Z",
+  "tests": 143,
+  "items": [
+    {
+      "group": "项目接入",
+      "name": "Git 身份",
+      "points": 4,
+      "evidence": "一次读取项目身份，分支与标签同名、分离 HEAD、子目录和链接工作树"
+    },
+    {
+      "group": "项目接入",
+      "name": "冲突与忽略规则",
+      "points": 4,
+      "evidence": [
+        "合并冲突时立即停止，不改变用户索引",
+        "项目体检为只读，能区分未初始化、未忽略状态目录、分支偏移和异常依赖"
+      ]
+    },
+    {
+      "group": "项目接入",
+      "name": "规格校验",
+      "points": 4,
+      "evidence": "元数据必须可校验且紧随任务行，不能隐式扩大允许修改的范围"
+    },
+    {
+      "group": "项目接入",
+      "name": "旧状态保护",
+      "points": 4,
+      "evidence": "旧版只读预演保留断点和任务原文，路径不明和缺少验收时不给配对"
+    },
+    {
+      "group": "项目接入",
+      "name": "命令约束",
+      "points": 4,
+      "evidence": "固定四类检查入口，拒绝无关成功命令和中途改配置，交付后下一轮重新加载"
+    },
+    {
+      "group": "调度与学习",
+      "name": "依赖与路径互斥",
+      "points": 4,
+      "evidence": [
+        "先满足功能依赖与任务依赖，下一批才允许使用本批结果",
+        "目录前缀、Windows 大小写、反斜杠及其余写入路径都参与冲突检查"
+      ]
+    },
+    {
+      "group": "调度与学习",
+      "name": "局部隔离",
+      "points": 4,
+      "evidence": "真实 Git 与 CLI 驱动两次缺陷、修复、对照、隔离和自动恢复三路并行"
+    },
+    {
+      "group": "调度与学习",
+      "name": "降级恢复",
+      "points": 4,
+      "evidence": "首次降级收缩到两路，再降级转串行，降级当批及回退重测不贡献恢复进度"
+    },
+    {
+      "group": "调度与学习",
+      "name": "跨轮继承与关闭学习",
+      "points": 4,
+      "evidence": [
+        "跨轮经验作基线，新轮只追加自身历史",
+        "真实取批使用历史经验选择串行，禁用经验后恢复按依赖和路径并行"
+      ]
+    },
+    {
+      "group": "调度与学习",
+      "name": "长期并行收益",
+      "points": 0,
+      "evidence": null
+    },
+    {
+      "group": "交付门禁",
+      "name": "任务勾选",
+      "points": 4,
+      "evidence": "新轮次只承认初始化前已完成任务和执行器验收过的勾选"
+    },
+    {
+      "group": "交付门禁",
+      "name": "回归快照",
+      "points": 4,
+      "evidence": "审查后或修复后夹带新改动不能直接回归，记录修复后可恢复"
+    },
+    {
+      "group": "交付门禁",
+      "name": "暂存预检",
+      "points": 4,
+      "evidence": "precommit 能定位漏暂存与多暂存，校验通过不改索引或工作流断点"
+    },
+    {
+      "group": "交付门禁",
+      "name": "提交父节点与内容",
+      "points": 4,
+      "evidence": "合并读取父提交和树仍拦截跨提交、快照不符和仅暂存区有变更"
+    },
+    {
+      "group": "交付门禁",
+      "name": "交付证据完整性",
+      "points": 4,
+      "evidence": [
+        "关键证据缺失、被覆盖或摘要不符时阻止验收且可恢复",
+        "评分拒绝互换全测与审计、借用其他轮次的日志和错误的审查基线"
+      ]
+    },
+    {
+      "group": "恢复与审查",
+      "name": "失败回跳",
+      "points": 4,
+      "evidence": "W5 阻塞项逐条处置，回归或提交失败修复后只回到回归"
+    },
+    {
+      "group": "恢复与审查",
+      "name": "连续失败暂停恢复",
+      "points": 4,
+      "evidence": "批测连续失败三次后停在修复断点，恢复后仍须重测当前批"
+    },
+    {
+      "group": "恢复与审查",
+      "name": "勾选中断恢复",
+      "points": 4,
+      "evidence": "W7a 可更新 INDEX 和 AGENTS，批测后仅勾选的中断可以恢复"
+    },
+    {
+      "group": "恢复与审查",
+      "name": "真实提交点与分支审查",
+      "points": 4,
+      "evidence": "a8b32c292d58993879ae905742e367c33f5590eb"
+    },
+    {
+      "group": "恢复与审查",
+      "name": "独立读仓复核",
+      "points": 4,
+      "evidence": [
+        {
+          "scope": "point",
+          "blob": "e554daeef94759a091250772f0d6b35f111448e2",
+          "durationMs": 41887
+        },
+        {
+          "scope": "branch",
+          "blob": "e554daeef94759a091250772f0d6b35f111448e2",
+          "durationMs": 33544
+        }
+      ]
+    },
+    {
+      "group": "可观测性",
+      "name": "真实状态同步",
+      "points": 4,
+      "evidence": "实时绑定与项目体检"
+    },
+    {
+      "group": "可观测性",
+      "name": "日志追溯",
+      "points": 4,
+      "evidence": "实际命令与审查报告从证据文件读取，并限制目录访问"
+    },
+    {
+      "group": "可观测性",
+      "name": "历史回放隔离",
+      "points": 4,
+      "evidence": "取第二批的事件仍带第一批上下文，回放不能读取未来的证据"
+    },
+    {
+      "group": "可观测性",
+      "name": "经验对照",
+      "points": 4,
+      "evidence": [
+        "四个就绪任务不开对照仍选三项，显式对照组成两批，预演与实际取批一致",
+        "对照数据与三种屏宽"
+      ]
+    },
+    {
+      "group": "可观测性",
+      "name": "桌面与手机项目体检",
+      "points": 4,
+      "evidence": "实时绑定与项目体检"
+    }
+  ],
+  "live": {
+    "at": "2026-12-27T08:40:31.796Z",
+    "head": "a8b32c292d58993879ae905742e367c33f5590eb",
+    "verified": 7,
+    "reviews": [
+      {
+        "scope": "point",
+        "blob": "e554daeef94759a091250772f0d6b35f111448e2",
+        "durationMs": 41887
+      },
+      {
+        "scope": "branch",
+        "blob": "e554daeef94759a091250772f0d6b35f111448e2",
+        "durationMs": 33544
+      }
+    ]
+  },
+  "reviewMode": "rechecked",
+  "business": {
+    "points": 0,
+    "conclusion": "尚无新版业务对照，旧记录无法计分。"
+  },
+  "points": 96,
+  "maxPoints": 100
+}

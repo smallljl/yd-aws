@@ -1,0 +1,72 @@
+{
+  "head": "a681fab9bf89bff3b11db8c9bb054957272765c3",
+  "status": "done",
+  "run": "8ae908b5-d1be-4aee-b7ca-1f67454d10f3",
+  "tests": [
+    {
+      "tree": "8ec4bbb93e0d4bfeda9d1392b985f35c23ffe9ad",
+      "exit": 0,
+      "durationMs": 47,
+      "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "check": "batch"
+    },
+    {
+      "tree": "a1b3114a4c9b18a67208dd26dc940a463819bc4a",
+      "exit": 0,
+      "durationMs": 51,
+      "digest": "d980a8fcf15de5d01916bf990152d129169dd7a46ec7f5a29bdfbaa0124cf461",
+      "check": "batch"
+    },
+    {
+      "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+      "exit": 0,
+      "durationMs": 51,
+      "digest": "d980a8fcf15de5d01916bf990152d129169dd7a46ec7f5a29bdfbaa0124cf461",
+      "check": "regression"
+    },
+    {
+      "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+      "exit": 0,
+      "durationMs": 49,
+      "digest": "d980a8fcf15de5d01916bf990152d129169dd7a46ec7f5a29bdfbaa0124cf461",
+      "check": "full"
+    },
+    {
+      "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+      "exit": 0,
+      "durationMs": 48,
+      "digest": "cd0320ff2faf666001c584a0f32f09eb24826f12817b678685c1bae4bc808430",
+      "check": "audit"
+    }
+  ],
+  "reviews": [
+    {
+      "scope": "point",
+      "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+      "file": ".workflow/reviews/8ae908b5-d1be-4aee-b7ca-1f67454d10f3/cp-1.json",
+      "blockers": [],
+      "blockingFiles": [],
+      "durationMs": 59166,
+      "digest": "210d50a4f07f8677066bf7cc0c433e425642b21c965b28b800657ee225491af6",
+      "verdict": "pass",
+      "report": {
+        "summary": "基于所提供的 diff 静态审查，未发现明确的正确性、接口契约、安全或回归问题。查询命中与未命中的返回结构符合 AC-01，测试覆盖两种场景及引用数组隔离。因本地命令执行环境不可用，未能独立核对 Git 提交或完整验收文档，未执行待审代码。",
+        "findings": []
+      }
+    },
+    {
+      "scope": "branch",
+      "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+      "file": ".workflow/reviews/8ae908b5-d1be-4aee-b7ca-1f67454d10f3/delivery.json",
+      "blockers": [],
+      "blockingFiles": [],
+      "durationMs": 60074,
+      "digest": "31f3e37edbb6f03913e60d8909d5d09dd9198ca12b4054f493485ede3b5e1c0b",
+      "verdict": "pass",
+      "report": {
+        "summary": "基于所提供的 diff 静态审查，未发现需要修复的问题。FAQ 查询符合 AC-01，测试覆盖正常命中、未命中及引用数组隔离。由于本地工具启动失败，未能独立核对 Git 提交差异。按要求未执行测试。",
+        "findings": []
+      }
+    }
+  ]
+}

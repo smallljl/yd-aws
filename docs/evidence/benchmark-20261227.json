@@ -1,0 +1,264 @@
+{
+  "rounds": 5,
+  "node": "v22.20.0",
+  "git": "git version 2.52.0.windows.1",
+  "fileCount": 150,
+  "scope": "双批次至回归通过的 11 次 CLI 调用。真实 Git 与本地断言，模拟同快照审查报告，不含建仓、写示例代码、准备报告、模型推理、提交与交付。",
+  "verified": {
+    "tree": "d7faa2b760d9c0e3e62ee670a2bad448e2ec9ac3",
+    "head": "15c7ab7739896ca879469310244e7a681d783cb5"
+  },
+  "total": {
+    "baseline": {
+      "medianMs": 3620,
+      "medianGitCalls": 74
+    },
+    "current": {
+      "medianMs": 3358.2,
+      "medianGitCalls": 66
+    },
+    "reductionPct": 7.2
+  },
+  "groups": {
+    "control": {
+      "baseline": {
+        "medianMs": 611.4,
+        "medianGitCalls": 7
+      },
+      "current": {
+        "medianMs": 611.7,
+        "medianGitCalls": 7
+      },
+      "reductionPct": 0
+    },
+    "batchTest": {
+      "baseline": {
+        "medianMs": 989.1,
+        "medianGitCalls": 20
+      },
+      "current": {
+        "medianMs": 900.2,
+        "medianGitCalls": 18
+      },
+      "reductionPct": 9
+    },
+    "consolidate": {
+      "baseline": {
+        "medianMs": 1040.1,
+        "medianGitCalls": 24
+      },
+      "current": {
+        "medianMs": 911,
+        "medianGitCalls": 20
+      },
+      "reductionPct": 12.4
+    },
+    "simulatedReview": {
+      "baseline": {
+        "medianMs": 516.4,
+        "medianGitCalls": 13
+      },
+      "current": {
+        "medianMs": 473.1,
+        "medianGitCalls": 12
+      },
+      "reductionPct": 8.4
+    },
+    "regression": {
+      "baseline": {
+        "medianMs": 483.9,
+        "medianGitCalls": 10
+      },
+      "current": {
+        "medianMs": 444.9,
+        "medianGitCalls": 9
+      },
+      "reductionPct": 8.1
+    }
+  },
+  "steps": {
+    "init": {
+      "baseline": {
+        "medianMs": 162.9,
+        "medianGitCalls": 3
+      },
+      "current": {
+        "medianMs": 161.9,
+        "medianGitCalls": 3
+      },
+      "reductionPct": 0.6
+    },
+    "plan1": {
+      "baseline": {
+        "medianMs": 106.9,
+        "medianGitCalls": 1
+      },
+      "current": {
+        "medianMs": 110.4,
+        "medianGitCalls": 1
+      },
+      "reductionPct": -3.3
+    },
+    "implemented1": {
+      "baseline": {
+        "medianMs": 107.5,
+        "medianGitCalls": 1
+      },
+      "current": {
+        "medianMs": 108.9,
+        "medianGitCalls": 1
+      },
+      "reductionPct": -1.3
+    },
+    "batch1": {
+      "baseline": {
+        "medianMs": 488.9,
+        "medianGitCalls": 10
+      },
+      "current": {
+        "medianMs": 453.6,
+        "medianGitCalls": 9
+      },
+      "reductionPct": 7.2
+    },
+    "consolidate1": {
+      "baseline": {
+        "medianMs": 489.3,
+        "medianGitCalls": 12
+      },
+      "current": {
+        "medianMs": 439.7,
+        "medianGitCalls": 10
+      },
+      "reductionPct": 10.1
+    },
+    "plan2": {
+      "baseline": {
+        "medianMs": 111.3,
+        "medianGitCalls": 1
+      },
+      "current": {
+        "medianMs": 110.3,
+        "medianGitCalls": 1
+      },
+      "reductionPct": 0.9
+    },
+    "implemented2": {
+      "baseline": {
+        "medianMs": 107.5,
+        "medianGitCalls": 1
+      },
+      "current": {
+        "medianMs": 111.1,
+        "medianGitCalls": 1
+      },
+      "reductionPct": -3.3
+    },
+    "batch2": {
+      "baseline": {
+        "medianMs": 497.3,
+        "medianGitCalls": 10
+      },
+      "current": {
+        "medianMs": 450,
+        "medianGitCalls": 9
+      },
+      "reductionPct": 9.5
+    },
+    "consolidate2": {
+      "baseline": {
+        "medianMs": 501.8,
+        "medianGitCalls": 12
+      },
+      "current": {
+        "medianMs": 452,
+        "medianGitCalls": 10
+      },
+      "reductionPct": 9.9
+    },
+    "review": {
+      "baseline": {
+        "medianMs": 516.4,
+        "medianGitCalls": 13
+      },
+      "current": {
+        "medianMs": 473.1,
+        "medianGitCalls": 12
+      },
+      "reductionPct": 8.4
+    },
+    "regression": {
+      "baseline": {
+        "medianMs": 483.9,
+        "medianGitCalls": 10
+      },
+      "current": {
+        "medianMs": 444.9,
+        "medianGitCalls": 9
+      },
+      "reductionPct": 8.1
+    }
+  },
+  "samples": [
+    {
+      "round": 1,
+      "version": "baseline",
+      "totalMs": 3527.7,
+      "gitCalls": 74
+    },
+    {
+      "round": 1,
+      "version": "current",
+      "totalMs": 3233,
+      "gitCalls": 66
+    },
+    {
+      "round": 2,
+      "version": "current",
+      "totalMs": 3289.5,
+      "gitCalls": 66
+    },
+    {
+      "round": 2,
+      "version": "baseline",
+      "totalMs": 3790.6,
+      "gitCalls": 74
+    },
+    {
+      "round": 3,
+      "version": "baseline",
+      "totalMs": 3620,
+      "gitCalls": 74
+    },
+    {
+      "round": 3,
+      "version": "current",
+      "totalMs": 3358.2,
+      "gitCalls": 66
+    },
+    {
+      "round": 4,
+      "version": "current",
+      "totalMs": 3396.8,
+      "gitCalls": 66
+    },
+    {
+      "round": 4,
+      "version": "baseline",
+      "totalMs": 3713.2,
+      "gitCalls": 74
+    },
+    {
+      "round": 5,
+      "version": "baseline",
+      "totalMs": 3565.1,
+      "gitCalls": 74
+    },
+    {
+      "round": 5,
+      "version": "current",
+      "totalMs": 3380.4,
+      "gitCalls": 66
+    }
+  ]
+}

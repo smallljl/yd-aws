@@ -1,0 +1,9 @@
+{
+  "head": "afb4f2b381ad8e0e4f6c7ca524dc3097cd022ffc",
+  "base": "d491a8348353ecf13bdefe2acbef5d495407a0cd",
+  "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+  "report": {
+    "summary": "根据提供的 diff，FAQ 查询命中、未命中返回空引用及引用数组隔离均符合 AC-01，测试覆盖正常查询和未命中场景。未发现明确的正确性、接口契约、安全或回归问题。因本地工具启动失败，未能独立核对 Git 提交，未执行测试。",
+    "findings": []
+  }
+}

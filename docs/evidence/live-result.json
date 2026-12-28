@@ -1,0 +1,96 @@
+{
+  "passed": true,
+  "root": "D:\\learn\\project\\yd-workflow\\.scratch\\live-WDZMwh",
+  "head": "afb4f2b381ad8e0e4f6c7ca524dc3097cd022ffc",
+  "steps": [
+    {
+      "command": "init",
+      "node": "02-plan",
+      "status": "running"
+    },
+    {
+      "command": "next",
+      "node": "03-implement",
+      "status": "running"
+    },
+    {
+      "command": "next",
+      "node": "06-batch-qa",
+      "status": "running"
+    },
+    {
+      "command": "verify",
+      "node": "07-consolidate",
+      "status": "running"
+    },
+    {
+      "command": "next",
+      "node": "02-plan",
+      "status": "running"
+    },
+    {
+      "command": "next",
+      "node": "03-implement",
+      "status": "running"
+    },
+    {
+      "command": "next",
+      "node": "06-batch-qa",
+      "status": "running"
+    },
+    {
+      "command": "verify",
+      "node": "07-consolidate",
+      "status": "running"
+    },
+    {
+      "command": "next",
+      "node": "04-review",
+      "status": "running"
+    },
+    {
+      "command": "review"
+    },
+    {
+      "command": "review",
+      "node": "08-regression",
+      "status": "running"
+    },
+    {
+      "command": "verify",
+      "node": "09-commit",
+      "status": "running"
+    },
+    {
+      "command": "next",
+      "node": "02-plan",
+      "status": "running"
+    },
+    {
+      "command": "next",
+      "node": "10-deliver",
+      "status": "running"
+    },
+    {
+      "command": "verify",
+      "node": "10-deliver",
+      "status": "running"
+    },
+    {
+      "command": "review",
+      "node": "10-deliver",
+      "status": "running"
+    },
+    {
+      "command": "verify",
+      "node": "10-deliver",
+      "status": "running"
+    },
+    {
+      "command": "next",
+      "node": "10-deliver",
+      "status": "done"
+    }
+  ],
+  "at": "2026-12-24T15:31:11.920Z"
+}

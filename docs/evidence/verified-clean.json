@@ -1,0 +1,186 @@
+{
+  "status": "done",
+  "run": "b12230fb-aeca-443c-8184-af1a61e37aab",
+  "head": "1a9524e72b79a4f8a73c1f1b6ec931ce9be8e569",
+  "steps": [
+    {
+      "from": "01-init",
+      "event": "init",
+      "to": "02-plan",
+      "at": "2026-12-26T04:55:31.689Z",
+      "status": "running"
+    },
+    {
+      "from": "02-plan",
+      "event": "plan",
+      "to": "03-implement",
+      "at": "2026-12-26T04:55:31.789Z",
+      "status": "running"
+    },
+    {
+      "from": "03-implement",
+      "event": "implemented",
+      "to": "06-batch-qa",
+      "at": "2026-12-26T04:55:31.891Z",
+      "status": "running"
+    },
+    {
+      "from": "06-batch-qa",
+      "event": "verified",
+      "to": "07-consolidate",
+      "at": "2026-12-26T04:55:32.275Z",
+      "status": "running"
+    },
+    {
+      "from": "07-consolidate",
+      "event": "consolidated",
+      "to": "02-plan",
+      "at": "2026-12-26T04:55:32.671Z",
+      "status": "running"
+    },
+    {
+      "from": "02-plan",
+      "event": "plan",
+      "to": "03-implement",
+      "at": "2026-12-26T04:55:32.771Z",
+      "status": "running"
+    },
+    {
+      "from": "03-implement",
+      "event": "implemented",
+      "to": "06-batch-qa",
+      "at": "2026-12-26T04:55:32.873Z",
+      "status": "running"
+    },
+    {
+      "from": "06-batch-qa",
+      "event": "verified",
+      "to": "07-consolidate",
+      "at": "2026-12-26T04:55:33.276Z",
+      "status": "running"
+    },
+    {
+      "from": "07-consolidate",
+      "event": "consolidated",
+      "to": "04-review",
+      "at": "2026-12-26T04:55:33.680Z",
+      "status": "running"
+    },
+    {
+      "from": "04-review",
+      "event": "reviewed",
+      "to": "08-regression",
+      "at": "2026-12-26T04:56:07.342Z",
+      "status": "running"
+    },
+    {
+      "from": "08-regression",
+      "event": "verified",
+      "to": "09-commit",
+      "at": "2026-12-26T04:56:07.766Z",
+      "status": "running"
+    },
+    {
+      "from": "09-commit",
+      "event": "committed",
+      "to": "02-plan",
+      "at": "2026-12-26T04:56:08.410Z",
+      "status": "running"
+    },
+    {
+      "from": "02-plan",
+      "event": "plan",
+      "to": "10-deliver",
+      "at": "2026-12-26T04:56:08.511Z",
+      "status": "running"
+    },
+    {
+      "from": "10-deliver",
+      "event": "full",
+      "to": "10-deliver",
+      "at": "2026-12-26T04:56:08.950Z",
+      "status": "running"
+    },
+    {
+      "from": "10-deliver",
+      "event": "reviewed",
+      "to": "10-deliver",
+      "at": "2026-12-26T04:56:46.361Z",
+      "status": "running"
+    },
+    {
+      "from": "10-deliver",
+      "event": "audit",
+      "to": "10-deliver",
+      "at": "2026-12-26T04:56:46.790Z",
+      "status": "running"
+    },
+    {
+      "from": "10-deliver",
+      "event": "delivered",
+      "to": "10-deliver",
+      "at": "2026-12-26T04:56:47.050Z",
+      "status": "done"
+    }
+  ],
+  "reviews": [
+    {
+      "scope": "point",
+      "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+      "file": ".workflow/reviews/b12230fb-aeca-443c-8184-af1a61e37aab/cp-1.json",
+      "blockers": [],
+      "blockingFiles": [],
+      "durationMs": 32950,
+      "access": {
+        "method": "git-object-v1",
+        "base": "da3f95a9e318854aa43949663362877b6e42afb8",
+        "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+        "path": "faq.mjs",
+        "blob": "e554daeef94759a091250772f0d6b35f111448e2",
+        "chars": 177,
+        "excerptDigest": "f9c7d50e5487aa23b0a1b4786611138e0b8e92bdff94c3091535c655a48df1c2"
+      },
+      "digest": "79ba217493b78ce97e86a654cf8dd3e3bec8e76a56db5d2021850eff37ef6aae",
+      "verdict": "pass",
+      "report": {
+        "summary": "已分别执行指定的两条只读命令，输出与所给 diff 一致。静态审查确认实现符合 AC-01，测试覆盖正常查询、未命中及来源数组隔离；未发现需要修复的问题。未运行项目代码或执行写操作。",
+        "findings": []
+      }
+    },
+    {
+      "scope": "branch",
+      "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+      "file": ".workflow/reviews/b12230fb-aeca-443c-8184-af1a61e37aab/delivery.json",
+      "blockers": [],
+      "blockingFiles": [],
+      "durationMs": 36895,
+      "access": {
+        "method": "git-object-v1",
+        "base": "da3f95a9e318854aa43949663362877b6e42afb8",
+        "tree": "5e598248626bb152c0caaef7d770e77f23d38155",
+        "path": "faq.mjs",
+        "blob": "e554daeef94759a091250772f0d6b35f111448e2",
+        "chars": 177,
+        "excerptDigest": "f9c7d50e5487aa23b0a1b4786611138e0b8e92bdff94c3091535c655a48df1c2"
+      },
+      "digest": "79018c17307ba1c9ad1815767c4998994ede85d9f41b175ca2c1751147db7a6e",
+      "verdict": "pass",
+      "report": {
+        "summary": "已分别执行指定的两个只读命令，输出与提供的 diff 一致。静态审查未发现可确认的问题：实现符合 AC-01，测试覆盖正常查询、未命中查询和来源数组隔离。未修改文件或运行项目代码，测试运行结果未经验证。",
+        "findings": []
+      }
+    }
+  ],
+  "inspection": [
+    {
+      "id": "evidence",
+      "level": "pass",
+      "message": "核验通过 7 份日志与审查报告"
+    },
+    {
+      "id": "reads",
+      "level": "pass",
+      "message": "2 / 2 份报告含独立读仓记录，已复核 Git 对象"
+    }
+  ]
+}

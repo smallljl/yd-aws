@@ -1,0 +1,232 @@
+{
+  "kind": "replay",
+  "countsForScore": false,
+  "startedAt": "2026-12-26T10:30:22.472Z",
+  "head": "04706758f3cff8499ca7f441b7a23f22ac919400",
+  "node": "v22.20.0",
+  "esbuild": "0.28.2",
+  "target": "es2022",
+  "scope": "本机一次历史源码转译回放。日期是提交日期，不能代表长期开发耗时或并行开发收益。",
+  "selection": "沿第一父链读取 apps/*/src 与 packages/*/src 的 JS/TS 变更。按对象和加载器去重，不足两项的日期跳过。",
+  "method": "预热后同输入交替先串后并、先并后串。逐文件比较转译代码，比较各日耗时中位数之和。排除 Git 读取、预热和比对时间。",
+  "rounds": 4,
+  "parallelism": 3,
+  "files": 301,
+  "excludedFiles": 0,
+  "valid": true,
+  "serialMs": 233.51,
+  "parallelMs": 123,
+  "reductionPct": 47.3,
+  "samples": [
+    {
+      "day": "2026-11-02",
+      "files": 41,
+      "bytes": 70803,
+      "failed": 0,
+      "mismatch": 0,
+      "serialMs": 22.03,
+      "parallelMs": 12.35,
+      "serial": [
+        23.78,
+        22.55,
+        20.02,
+        21.5
+      ],
+      "parallel": [
+        12.05,
+        12.94,
+        11.98,
+        12.64
+      ]
+    },
+    {
+      "day": "2026-11-06",
+      "files": 49,
+      "bytes": 94129,
+      "failed": 0,
+      "mismatch": 0,
+      "serialMs": 27.86,
+      "parallelMs": 15.38,
+      "serial": [
+        26.19,
+        27.73,
+        28,
+        29.36
+      ],
+      "parallel": [
+        15.34,
+        15.87,
+        14.9,
+        15.43
+      ]
+    },
+    {
+      "day": "2026-11-08",
+      "files": 12,
+      "bytes": 12969,
+      "failed": 0,
+      "mismatch": 0,
+      "serialMs": 6.25,
+      "parallelMs": 3.44,
+      "serial": [
+        6.27,
+        6.12,
+        6.28,
+        6.23
+      ],
+      "parallel": [
+        3.5,
+        3.34,
+        3.65,
+        3.38
+      ]
+    },
+    {
+      "day": "2026-11-11",
+      "files": 7,
+      "bytes": 28793,
+      "failed": 0,
+      "mismatch": 0,
+      "serialMs": 5.36,
+      "parallelMs": 3.52,
+      "serial": [
+        5.39,
+        5.33,
+        4.7,
+        5.7
+      ],
+      "parallel": [
+        3.61,
+        3.36,
+        3.79,
+        3.43
+      ]
+    },
+    {
+      "day": "2026-11-22",
+      "files": 60,
+      "bytes": 288365,
+      "failed": 0,
+      "mismatch": 0,
+      "serialMs": 53.3,
+      "parallelMs": 26.07,
+      "serial": [
+        48.79,
+        58.5,
+        57.81,
+        48.21
+      ],
+      "parallel": [
+        26.63,
+        26.35,
+        25.79,
+        25.2
+      ]
+    },
+    {
+      "day": "2026-11-23",
+      "files": 62,
+      "bytes": 315667,
+      "failed": 0,
+      "mismatch": 0,
+      "serialMs": 53.26,
+      "parallelMs": 28.73,
+      "serial": [
+        51.1,
+        53.92,
+        52.59,
+        60.97
+      ],
+      "parallel": [
+        28.68,
+        28.79,
+        28.6,
+        35.01
+      ]
+    },
+    {
+      "day": "2026-11-27",
+      "files": 15,
+      "bytes": 76297,
+      "failed": 0,
+      "mismatch": 0,
+      "serialMs": 12.61,
+      "parallelMs": 6.92,
+      "serial": [
+        13.42,
+        11.72,
+        11.8,
+        14.49
+      ],
+      "parallel": [
+        7.01,
+        6.83,
+        6.83,
+        7.23
+      ]
+    },
+    {
+      "day": "2026-11-30",
+      "files": 7,
+      "bytes": 21309,
+      "failed": 0,
+      "mismatch": 0,
+      "serialMs": 5.09,
+      "parallelMs": 2.89,
+      "serial": [
+        5.23,
+        5.61,
+        4.56,
+        4.94
+      ],
+      "parallel": [
+        2.83,
+        3.23,
+        2.95,
+        2.7
+      ]
+    },
+    {
+      "day": "2026-12-02",
+      "files": 25,
+      "bytes": 161838,
+      "failed": 0,
+      "mismatch": 0,
+      "serialMs": 21.83,
+      "parallelMs": 12.15,
+      "serial": [
+        22.02,
+        22.66,
+        21.65,
+        21.21
+      ],
+      "parallel": [
+        29.88,
+        11.97,
+        12.08,
+        12.22
+      ]
+    },
+    {
+      "day": "2026-12-03",
+      "files": 23,
+      "bytes": 154326,
+      "failed": 0,
+      "mismatch": 0,
+      "serialMs": 25.93,
+      "parallelMs": 11.55,
+      "serial": [
+        22.86,
+        29,
+        20.42,
+        30.66
+      ],
+      "parallel": [
+        20.12,
+        11.67,
+        11.25,
+        11.43
+      ]
+    }
+  ]
+}
