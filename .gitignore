@@ -3,6 +3,8 @@ node_modules/
 dist/
 *.log
 .scratch/
+# 实网验收截图为二进制文件，留在本机验收目录，不纳入文本工作流提交
+infra/screenshots/
 
 # Next.js 与 Android 构建产物/本机配置
 apps/app-view/.next/

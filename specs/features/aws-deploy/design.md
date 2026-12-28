@@ -11,16 +11,16 @@ Internet
   └─ SSH/SSM ── 跳板机 EC2 (公有子网 10.0.1.0/24) ── 5432 → Aurora
 ```
 
-区域 us-east-2；VPC `10.0.0.0/16`；Lambda 运行环境 Node.js 20.x，架构 x86_64。
+区域 ap-southeast-2；VPC `10.0.0.0/16`；Lambda 运行环境 Node.js 20.x，架构 x86_64。
 
-## 资源配置清单（控制台）
+## 资源配置清单（通过控制浏览器可视化操作创建）
 
 | 资源 | 名称 | 关键参数 |
 | --- | --- | --- |
 | VPC | `yd-github-vpc` | `10.0.0.0/16` |
-| 公有子网 | `yd-public-a` | `10.0.1.0/24`, us-east-2a, 自动分配公网 IP |
-| Lambda 子网 | `yd-app-a` / `yd-app-b` | `10.0.11.0/24` us-east-2a / `10.0.12.0/24` us-east-2b |
-| DB 子网 | `yd-db-a` / `yd-db-b` | `10.0.21.0/24` us-east-2a / `10.0.22.0/24` us-east-2b |
+| 公有子网 | `yd-public-a` | `10.0.1.0/24`, ap-southeast-2a, 自动分配公网 IP |
+| Lambda 子网 | `yd-app-a` / `yd-app-b` | `10.0.11.0/24` ap-southeast-2a / `10.0.12.0/24` ap-southeast-2b |
+| DB 子网 | `yd-db-a` / `yd-db-b` | `10.0.21.0/24` ap-southeast-2a / `10.0.22.0/24` ap-southeast-2b |
 | IGW | `yd-igw` | 关联 VPC |
 | 弹性 IP + NAT | `yd-nat` | 位于 `yd-public-a` |
 | 路由表 | `yd-public-rt` / `yd-app-rt` / `yd-db-rt` | 见 requirements AC-AWS-01 |
@@ -31,10 +31,11 @@ Internet
 | API Gateway | `yd-github-profiles-http` | HTTP API, `$default` stage, CORS |
 | S3 / CloudFront | `yd-app-view-web` | 静态导出, OAC, 默认根 `index.html` |
 
-## Lambda 环境变量（控制台配置）
+## Lambda 环境变量（通过浏览器可视化操作配置）
 
 `DB_HOST`（Aurora Writer 端点）、`DB_PORT=5432`、`DB_NAME=github_profiles`、`DB_USER`、`DB_PASSWORD`、
-`DB_SSL=true`、`GITHUB_TOKEN`（可选）、`CORS_ORIGIN`（CloudFront 域名，如 `https://xxxx.cloudfront.net`）。
+`DB_SSL=true`、`ADMIN_API_KEY`（写接口鉴权密钥，请求头 `X-Admin-Key`）、`GITHUB_TOKEN`（可选）、
+`CORS_ORIGIN`（CloudFront 域名，如 `https://xxxx.cloudfront.net`）；Handler 为 `handler.handler`。
 
 ## GitHub Actions
 

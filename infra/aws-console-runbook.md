@@ -1,7 +1,7 @@
-# AWS 控制台部署手册
+# AWS 浏览器可视化部署手册
 
-本手册全部步骤在 **AWS 管理控制台（浏览器）** 完成，不使用 AWS CLI 修改资源。
-目标区域：**美国东部（俄亥俄）us-east-2**。所有 `<...>` 占位符需替换为控制台实际值。
+本手册全部步骤通过**控制浏览器打开 AWS 管理页面进行可视化点击操作**完成，不使用 AWS CLI，也不使用任何控制台命令修改资源。
+目标区域：**亚太地区（悉尼）ap-southeast-2**。所有 `<...>` 占位符需替换为浏览器页面中显示的实际值。
 建议按章节顺序执行，每节末尾的「验收」为通过条件。
 
 初始参数：
@@ -9,9 +9,9 @@
 | 参数 | 取值 |
 | --- | --- |
 | VPC 名称 / CIDR | `yd-github-vpc` / `10.0.0.0/16` |
-| 公有子网（负责 IGW 出网） | `yd-public-a` `10.0.1.0/24` us-east-2a |
-| Lambda 私有子网 | `yd-app-a` `10.0.11.0/24` us-east-2a、`yd-app-b` `10.0.12.0/24` us-east-2b |
-| 数据库子网 | `yd-db-a` `10.0.21.0/24` us-east-2a、`yd-db-b` `10.0.22.0/24` us-east-2b |
+| 公有子网（负责 IGW 出网） | `yd-public-a` `10.0.1.0/24` ap-southeast-2a |
+| Lambda 私有子网 | `yd-app-a` `10.0.11.0/24` ap-southeast-2a、`yd-app-b` `10.0.12.0/24` ap-southeast-2b |
+| 数据库子网 | `yd-db-a` `10.0.21.0/24` ap-southeast-2a、`yd-db-b` `10.0.22.0/24` ap-southeast-2b |
 | Aurora 集群 / 数据库 | `yd-aurora` / `github_profiles`，管理员 `app_admin` |
 | 跳板机 | `yd-bastion`（Amazon Linux 2023） |
 
@@ -21,7 +21,7 @@
 
 ### 1.1 创建 VPC
 
-1. 打开 **VPC 控制台 → 您的 VPC → 创建 VPC**。
+1. 在浏览器打开 **VPC 页面 → 您的 VPC → 创建 VPC**。
 2. 选择 **仅 VPC**：名称 `yd-github-vpc`，IPv4 CIDR `10.0.0.0/16`，租户 `默认`，点击「创建 VPC」。
 
 ### 1.2 创建 5 个子网
@@ -30,11 +30,11 @@
 
 | 名称 | 可用区 | IPv4 CIDR | 自动分配公有 IPv4 |
 | --- | --- | --- | --- |
-| `yd-public-a` | us-east-2a | `10.0.1.0/24` | 启用 |
-| `yd-app-a` | us-east-2a | `10.0.11.0/24` | 关闭 |
-| `yd-app-b` | us-east-2b | `10.0.12.0/24` | 关闭 |
-| `yd-db-a` | us-east-2a | `10.0.21.0/24` | 关闭 |
-| `yd-db-b` | us-east-2b | `10.0.22.0/24` | 关闭 |
+| `yd-public-a` | ap-southeast-2a | `10.0.1.0/24` | 启用 |
+| `yd-app-a` | ap-southeast-2a | `10.0.11.0/24` | 关闭 |
+| `yd-app-b` | ap-southeast-2b | `10.0.12.0/24` | 关闭 |
+| `yd-db-a` | ap-southeast-2a | `10.0.21.0/24` | 关闭 |
+| `yd-db-b` | ap-southeast-2b | `10.0.22.0/24` | 关闭 |
 
 ### 1.3 创建并附加 Internet Gateway
 
@@ -62,7 +62,7 @@
 
 ### 1.6 创建 3 个安全组
 
-**EC2 控制台 → 网络与安全 → 安全组 → 创建安全组**（VPC 选 `yd-github-vpc`）：
+**浏览器打开 EC2 页面 → 网络与安全 → 安全组 → 创建安全组**（VPC 选 `yd-github-vpc`）：
 
 1. `yd-sg-lambda`：入站规则留空；出站规则保持默认（允许全部流量）。
 2. `yd-sg-db`：入站规则添加 **PostgreSQL 5432**，来源分别选择安全组 `yd-sg-lambda` 与 `yd-sg-bastion`（保存第一条后再添加第二条）；出站默认。
@@ -81,7 +81,7 @@
 
 ## 2. 创建 Aurora Serverless v2 数据库（AC-AWS-05）
 
-1. 打开 **RDS 控制台 → 数据库 → 创建数据库**。
+1. 在浏览器打开 **RDS 页面 → 数据库 → 创建数据库**。
 2. 创建方法：**标准创建**；引擎类型 **Aurora（PostgreSQL 兼容）**。
 3. 模板：**生产** 或 **开发/测试** 均可（本练习可选「开发/测试」以降低成本）。
 4. 设置：
@@ -102,7 +102,7 @@
    - 自动备份保留期：1 天（或按需）
    - 删除保护：关闭（方便练习结束清理）
 9. 点击「创建数据库」，等待状态变为 **可用**。
-10. 在 `yd-aurora` 详情页复制 **写入器实例终端节点**（形如 `yd-aurora.cluster-xxxx.us-east-2.rds.amazonaws.com`），并打开 **Secrets Manager** 找到 RDS 自动生成的密钥（名称含 `rds!cluster-...`），点击「检索密钥值」查看用户名与密码。
+10. 在 `yd-aurora` 详情页复制 **写入器实例终端节点**（形如 `yd-aurora.cluster-xxxx.ap-southeast-2.rds.amazonaws.com`），并打开 **Secrets Manager** 找到 RDS 自动生成的密钥（名称含 `rds!cluster-...`），点击「检索密钥值」查看用户名与密码。
 
 ### 验收
 
@@ -113,7 +113,7 @@
 
 ## 3. 创建跳板机 EC2（AC-AWS-05）
 
-1. **EC2 控制台 → 实例 → 启动实例**。
+1. **浏览器打开 EC2 页面 → 实例 → 启动实例**。
 2. 名称 `yd-bastion`；AMI 选择 **Amazon Linux 2023**（x86_64）。
 3. 实例类型 `t3.micro`（若账号只允许免费套餐可选 `t2.micro`）。
 4. 密钥对：选择「创建新密钥对」，名称 `yd-bastion-key`，类型 RSA、格式 `.pem`，下载并妥善保管 `yd-bastion-key.pem`。
@@ -183,7 +183,7 @@
 
 ### 5.1 创建 Lambda 执行角色
 
-1. **IAM 控制台 → 角色 → 创建角色**：可信实体选择 **AWS 服务 → Lambda**。
+1. **浏览器打开 IAM 页面 → 角色 → 创建角色**：可信实体选择 **AWS 服务 → Lambda**。
 2. 附加策略：`AWSLambdaBasicExecutionRole` 与 `AWSLambdaVPCAccessExecutionRole`。
 3. 角色名称 `yd-lambda-role`，创建完成。
 
@@ -207,7 +207,7 @@ zip -j lambda.zip handler.mjs
 
 ### 5.3 创建 Lambda 函数
 
-1. **Lambda 控制台 → 函数 → 创建函数**：从头开始。
+1. **浏览器打开 Lambda 页面 → 函数 → 创建函数**：从头开始。
 2. 函数名 `yd-github-profiles-api`，运行时 **Node.js 20.x**，架构 `x86_64`，执行角色选择 `yd-lambda-role`。
 3. 创建后进入函数页：
    - **配置 → 常规配置 → 编辑**：内存 `256 MB`，超时 `15 秒`。
@@ -243,7 +243,7 @@ zip -j lambda.zip handler.mjs
 
 ## 6. 创建 API Gateway HTTP API（AC-AWS-07）
 
-1. **API Gateway 控制台 → 创建 API → HTTP API → 构建**。
+1. **浏览器打开 API Gateway 页面 → 创建 API → HTTP API → 构建**。
 2. API 名称 `yd-github-profiles-http`，IP 地址类型 IPv4。
 3. 配置路由：集成选择 Lambda `yd-github-profiles-api`，版本 `2.0`，添加以下路由：
 
@@ -261,12 +261,12 @@ zip -j lambda.zip handler.mjs
    - **CORS → 配置**：访问控制允许来源先填 `*`（或 `https://<cloudfront-domain>`）；允许方法 `GET,POST,PUT,DELETE,OPTIONS`；允许标头 `Content-Type,X-Admin-Key`；最大年龄 `600`。
    - 写接口的访问控制由 Lambda 校验 `X-Admin-Key`（对应环境变量 `ADMIN_API_KEY`）完成：缺失或不匹配返回 401 `UNAUTHORIZED`；GET 接口保持公开只读。
    - **监控 → 日志** 可按需启用。
-6. 复制 **调用 URL**：`https://<api-id>.execute-api.us-east-2.amazonaws.com`。
+6. 复制 **调用 URL**：`https://<api-id>.execute-api.ap-southeast-2.amazonaws.com`。
 
 ### 接口联调（本地终端）
 
 ```bash
-export API_BASE="https://<api-id>.execute-api.us-east-2.amazonaws.com"
+export API_BASE="https://<api-id>.execute-api.ap-southeast-2.amazonaws.com"
 
 # 1) 查询 GitHub 用户（不落库）
 curl -s "$API_BASE/github/users/octocat"
@@ -313,30 +313,30 @@ curl -s -o /dev/null -w "%{http_code}\n" -X DELETE "$API_BASE/profiles/octocat" 
    ```bash
    cd apps/app-view
    npm ci
-   # PowerShell: $env:NEXT_PUBLIC_API_BASE_URL="https://<api-id>.execute-api.us-east-2.amazonaws.com"; npm run build
-   NEXT_PUBLIC_API_BASE_URL="https://<api-id>.execute-api.us-east-2.amazonaws.com" npm run build
+   # PowerShell: $env:NEXT_PUBLIC_API_BASE_URL="https://<api-id>.execute-api.ap-southeast-2.amazonaws.com"; npm run build
+   NEXT_PUBLIC_API_BASE_URL="https://<api-id>.execute-api.ap-southeast-2.amazonaws.com" npm run build
    ```
 
-2. **S3 控制台 → 创建存储桶**：
-   - 名称 `yd-app-view-web-<account-id>`（全局唯一，记录实际名称与区域 us-east-2）。
+2. **浏览器打开 S3 页面 → 创建存储桶**：
+   - 名称 `yd-app-view-web-<account-id>`（全局唯一，记录实际名称与区域 ap-southeast-2）。
    - 取消勾选「阻止所有公有访问」保持默认勾选（全部阻止）；其余默认。
-3. 进入桶 → **上传**：把 `apps/app-view/out/` 目录下的全部内容（`index.html`、`_next/`、`404.html` 等）拖入控制台并上传。
+3. 进入桶 → **上传**：在浏览器页面把 `apps/app-view/out/` 目录下的全部内容（`index.html`、`_next/`、`404.html` 等）拖入并上传。
 
 ### 7.2 创建 CloudFront 分发
 
-1. **CloudFront 控制台 → 创建分配**：
+1. **浏览器打开 CloudFront 页面 → 创建分配**：
    - 源域：选择 S3 桶 `yd-app-view-web-<account-id>`；源的访问选择 **Origin access control (OAC)** → 创建新 OAC：签名协议 `SigV4`，签名行为选择 **始终签署请求**（不要选「不启用签名请求」，否则无法访问私有 S3 桶，CloudFront 会返回 403）。
    - 查看器协议：**仅 HTTPS**。
    - 默认根对象：`index.html`。
    - 缓存行为：默认即可；**错误页**：添加自定义错误响应 403、404 → 响应代码 200，响应页面路径 `/index.html`。
    - Web 应用程序防火墙（WAF）：不启用。
-2. 创建完成后，按 CloudFront 提示把 OAC 策略复制到 S3 桶策略（CloudFront 控制台会显示「复制策略」按钮，进入 S3 → 权限 → 存储桶策略 → 编辑并粘贴）。
+2. 创建完成后，按 CloudFront 页面提示把 OAC 策略复制到 S3 桶策略（CloudFront 页面会显示「复制策略」按钮，进入 S3 → 权限 → 存储桶策略 → 编辑并粘贴）。
 3. 等待分发状态「已部署」，复制分发域名 `https://<xxxx>.cloudfront.net`。
 
 ### 7.3 收紧 CORS 并更新配置
 
-1. Lambda 控制台 → 函数 → 配置 → 环境变量：把 `CORS_ORIGIN` 改为 `https://<xxxx>.cloudfront.net`，保存。
-2. API Gateway 控制台 → `yd-github-profiles-http` → CORS：允许来源改为 `https://<xxxx>.cloudfront.net`，保存。
+1. 浏览器打开 Lambda 页面 → 函数 → 配置 → 环境变量：把 `CORS_ORIGIN` 改为 `https://<xxxx>.cloudfront.net`，保存。
+2. 浏览器打开 API Gateway 页面 → `yd-github-profiles-http` → CORS：允许来源改为 `https://<xxxx>.cloudfront.net`，保存。
 3. 重新访问 API 验证 CORS 响应头：`curl -s -i "$API_BASE/profiles" | grep -i access-control-allow-origin`。
 
 ### 7.4 浏览器端到端验证
@@ -361,7 +361,7 @@ curl -s -o /dev/null -w "%{http_code}\n" -X DELETE "$API_BASE/profiles/octocat" 
 
 ## 8. 清理资源（避免持续计费）
 
-按以下顺序在控制台删除：CloudFront 分配（先禁用再删除）→ 清空并删除 S3 桶 → Lambda 函数 → API Gateway →
+按以下顺序在浏览器页面可视化删除：CloudFront 分配（先禁用再删除）→ 清空并删除 S3 桶 → Lambda 函数 → API Gateway →
 Aurora 集群（创建最终快照可选）→ 终止跳板机实例 → 释放 NAT 网关 → 释放弹性 IP → 删除子网、路由表、IGW → 删除 VPC。
 同时删除 Secrets Manager 中 RDS 自动生成的密钥（如不再需要）。
 

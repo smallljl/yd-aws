@@ -39,7 +39,7 @@ apps/server/
 | `DB_PORT` | `5432` | PostgreSQL 端口 |
 | `DB_NAME` | `github_profiles` | 数据库名 |
 | `DB_USER` | `postgres` | 用户名 |
-| `DB_PASSWORD` | 空 | 密码（AWS 上通过 Secrets Manager 注入或控制台环境变量） |
+| `DB_PASSWORD` | 空 | 密码（AWS 上通过 Secrets Manager 获取后在浏览器页面配置为环境变量） |
 | `DB_SSL` | `true` | 是否启用 TLS；开启时校验证书链与主机名（RDS CA 由系统信任链或 `DB_SSL_CA` 提供），仅本地调试可显式设 `false` |
 | `DB_SSL_CA` | 空 | 可选自定义 CA 证书 PEM 文本 |
 | `ALLOW_MEMORY_STORE` | `false` | 仅调试用开关；Lambda 未配置 `DB_HOST` 时默认拒绝数据请求（500），显式设为 `true` 才使用内存仓储 |
