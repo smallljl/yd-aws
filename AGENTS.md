@@ -26,8 +26,8 @@ npm --prefix apps/app-view run test
 npm --prefix apps/app-view run build
 
 # Android（本机工具链：JDK 17 + Gradle 8.9 + Android SDK 35）
-# 设置 JAVA_HOME、ANDROID_HOME 后：
-gradle -p apps/android testDebugUnitTest assembleDebug
+# 设置 JAVA_HOME、ANDROID_HOME、GRADLE_HOME 后：
+node apps/android/scripts/check.mjs
 
 # 全量检查（根目录）
 node ci/check-all.mjs
