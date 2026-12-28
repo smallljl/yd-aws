@@ -6,5 +6,5 @@
   <!-- yd {"kind":"code","paths":["apps/server/db/schema.sql","apps/server/src/repository.ts"],"dependsOn":["T-SRV-01"]} -->
 - [x] T-SRV-03 Lambda 入口：路由、错误映射、CORS、createApp、AWS v2 适配、本地 HTTP 服务与构建脚本 (AC-SRV-04、AC-SRV-05)
   <!-- yd {"kind":"code","paths":["apps/server/src/router.ts","apps/server/src/app.ts","apps/server/src/handler.ts","apps/server/src/local-server.ts","apps/server/scripts/build.mjs"],"dependsOn":["T-SRV-02"]} -->
-- [ ] T-SRV-04 后端测试与检查脚本：覆盖全部 AC 的单元测试、typecheck/test/build 检查入口 (AC-SRV-06)
+- [x] T-SRV-04 后端测试与检查脚本：覆盖全部 AC 的单元测试、typecheck/test/build 检查入口 (AC-SRV-06)
   <!-- yd {"kind":"test","paths":["apps/server/test","apps/server/scripts/check.mjs"],"dependsOn":["T-SRV-03"]} -->
