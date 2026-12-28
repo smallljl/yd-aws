@@ -16,6 +16,7 @@ test('loadConfig 提供设计默认值', () => {
     githubToken: undefined,
     githubApiBaseUrl: 'https://api.github.com',
     corsOrigin: '*',
+    writeKey: undefined,
   });
 });
 
@@ -33,6 +34,7 @@ test('loadConfig 读取覆盖值并校验非法端口', () => {
     GITHUB_TOKEN: 'token',
     GITHUB_API_BASE_URL: 'https://github.example.test///',
     CORS_ORIGIN: 'https://app.example.test',
+    ADMIN_API_KEY: 'k1',
   });
   assert.equal(config.port, 4000);
   assert.equal(config.dbHost, 'db.example.internal');
@@ -46,6 +48,7 @@ test('loadConfig 读取覆盖值并校验非法端口', () => {
   assert.equal(config.githubToken, 'token');
   assert.equal(config.githubApiBaseUrl, 'https://github.example.test');
   assert.equal(config.corsOrigin, 'https://app.example.test');
+  assert.equal(config.writeKey, 'k1');
 
   assert.equal(loadConfig({ PORT: 'abc' }).port, 3000);
   assert.equal(loadConfig({ PORT: '70000' }).port, 3000);

@@ -10,6 +10,7 @@ import {
   deleteProfile,
   listProfiles,
   searchGithubUser,
+  setAdminKey,
   updateProfile,
 } from '@/lib/api';
 import { parseTags, validateProfileEdit } from '@/lib/format';
@@ -31,7 +32,10 @@ function sameUsername(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
 
+const ADMIN_KEY_STORAGE = 'yd-admin-key';
+
 export default function HomePage() {
+  const [adminKeyInput, setAdminKeyInput] = useState('');
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [listStatus, setListStatus] = useState<LoadStatus>('loading');
   const [listError, setListError] = useState<string | null>(null);
@@ -65,6 +69,27 @@ export default function HomePage() {
   useEffect(() => {
     void loadProfiles();
   }, [loadProfiles]);
+
+  useEffect(() => {
+    try {
+      const stored = window.sessionStorage.getItem(ADMIN_KEY_STORAGE) ?? '';
+      setAdminKeyInput(stored);
+      setAdminKey(stored);
+    } catch {
+      // 隐私模式或禁用存储时忽略，用户仍可在当前页面输入密钥
+    }
+  }, []);
+
+  const handleAdminKeyChange = useCallback((value: string) => {
+    setAdminKeyInput(value);
+    setAdminKey(value);
+    try {
+      if (value.trim()) window.sessionStorage.setItem(ADMIN_KEY_STORAGE, value);
+      else window.sessionStorage.removeItem(ADMIN_KEY_STORAGE);
+    } catch {
+      // 存储不可用时仅保留内存中的密钥
+    }
+  }, []);
 
   const handleSearch = useCallback(async (username: string) => {
     setSearchStatus('loading');
@@ -188,6 +213,19 @@ export default function HomePage() {
         <p className="page-subtitle">
           搜索 GitHub 用户，将公开信息加入数据库，并维护本地备注与标签。
         </p>
+        <div className="admin-key">
+          <label htmlFor="admin-key">写入密钥</label>
+          <input
+            id="admin-key"
+            name="admin-key"
+            type="password"
+            value={adminKeyInput}
+            onChange={(event) => handleAdminKeyChange(event.target.value)}
+            placeholder="由管理员提供"
+            autoComplete="off"
+          />
+          <p className="muted">仅保存在当前浏览器会话，写入/删除时通过 X-Admin-Key 发送。</p>
+        </div>
       </header>
 
       {toast ? (

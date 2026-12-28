@@ -20,6 +20,7 @@ export interface LambdaHttpEventV2 {
   };
   body?: string | null;
   isBase64Encoded?: boolean;
+  headers?: Record<string, string | undefined>;
 }
 
 export interface LambdaHttpResult {
@@ -73,7 +74,15 @@ async function createRuntime(): Promise<Runtime> {
     lambdaLogger.error('未配置 DB_HOST，拒绝数据读写请求；如仅调试可显式设置 ALLOW_MEMORY_STORE=true');
     repository = createUnavailableRepository('数据库未配置，服务暂不可用');
   }
-  const app = createApp({ repository, github, corsOrigin: config.corsOrigin, logger: lambdaLogger });
+  const app = createApp({
+    repository,
+    github,
+    corsOrigin: config.corsOrigin,
+    logger: lambdaLogger,
+    writeKey: config.writeKey,
+    // 配置数据库（正式部署）时强制写操作鉴权；内存调试模式可匿名写入便于本地联调。
+    writeAuthRequired: Boolean(config.dbHost),
+  });
   return { app, config };
 }
 
@@ -99,6 +108,10 @@ export async function handler(event: LambdaHttpEventV2): Promise<LambdaHttpResul
       ? Buffer.from(event.body, 'base64').toString('utf8')
       : event.body;
   }
-  const result = await app.handle({ method, path, body });
+  const headers: Record<string, string> = {};
+  for (const [key, value] of Object.entries(event.headers ?? {})) {
+    if (typeof value === 'string') headers[key] = value;
+  }
+  const result = await app.handle({ method, path, body, headers });
   return buildHttpResponse(result, config.corsOrigin);
 }

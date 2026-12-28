@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import type { GitHubClient } from './github.ts';
 import type { ProfileRepository } from './repository.ts';
 import { matchRoute } from './router.ts';
@@ -15,6 +16,10 @@ export interface AppDependencies {
   github: GitHubClient;
   corsOrigin?: string;
   logger?: Logger;
+  /** 写操作共享密钥，请求需携带匹配的 X-Admin-Key 请求头。 */
+  writeKey?: string;
+  /** 强制写操作鉴权；未配置密钥时拒绝写入（部署环境开启）。 */
+  writeAuthRequired?: boolean;
 }
 
 export interface App {
@@ -50,11 +55,39 @@ function requireUsername(raw: unknown): string {
   return result.value;
 }
 
+function getHeader(headers: Record<string, string> | undefined, name: string): string | undefined {
+  if (!headers) return undefined;
+  const target = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === target) return value;
+  }
+  return undefined;
+}
+
+function safeEqual(left: string, right: string): boolean {
+  const a = Buffer.from(left, 'utf8');
+  const b = Buffer.from(right, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /** 创建纯依赖注入的应用；不直接依赖 AWS、pg 或真实 GitHub。 */
 export function createApp(deps: AppDependencies): App {
   const { repository, github } = deps;
   const corsOrigin = deps.corsOrigin ?? '*';
   const logger = deps.logger ?? defaultLogger;
+  const adminKey = deps.writeKey?.trim() || undefined;
+  const writeAuthRequired = deps.writeAuthRequired === true || Boolean(adminKey);
+
+  function requireWriteAuth(request: HttpRequest): void {
+    if (!writeAuthRequired) return;
+    if (!adminKey) {
+      throw new ApiError(500, 'INTERNAL_ERROR', '写入鉴权未配置，服务暂不可用');
+    }
+    const provided = getHeader(request.headers, 'x-admin-key')?.trim();
+    if (!provided || !safeEqual(provided, adminKey)) {
+      throw new ApiError(401, 'UNAUTHORIZED', '写入操作需要有效的管理密钥');
+    }
+  }
 
   async function route(request: HttpRequest): Promise<HttpResponse> {
     const match = matchRoute(request.method, request.path);
@@ -73,6 +106,7 @@ export function createApp(deps: AppDependencies): App {
       }
 
       case 'addProfile': {
+        requireWriteAuth(request);
         const payload = parseJsonBody(request.body);
         const rawUsername =
           payload !== null && typeof payload === 'object' && !Array.isArray(payload)
@@ -97,6 +131,7 @@ export function createApp(deps: AppDependencies): App {
       }
 
       case 'updateProfile': {
+        requireWriteAuth(request);
         const username = requireUsername(match.username);
         const payload = parseJsonBody(request.body);
         const parsed = validateProfileUpdate(payload);
@@ -107,6 +142,7 @@ export function createApp(deps: AppDependencies): App {
       }
 
       case 'deleteProfile': {
+        requireWriteAuth(request);
         const username = requireUsername(match.username);
         const deleted = await repository.deleteByUsername(username);
         if (!deleted) throw new ApiError(404, 'PROFILE_NOT_FOUND', '人员信息不存在');
@@ -145,7 +181,7 @@ export function createApp(deps: AppDependencies): App {
 export function buildHttpResponse(result: HttpResponse, corsOrigin: string): SerializedResponse {
   const headers: Record<string, string> = {
     'Access-Control-Allow-Origin': corsOrigin,
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type,X-Admin-Key',
     'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
     'Cache-Control': 'no-store',
   };

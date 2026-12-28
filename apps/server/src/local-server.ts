@@ -51,6 +51,8 @@ async function main(): Promise<void> {
     repository,
     github,
     corsOrigin: config.corsOrigin,
+    writeKey: config.writeKey,
+    writeAuthRequired: Boolean(config.dbHost),
   });
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
@@ -70,7 +72,12 @@ async function main(): Promise<void> {
         res.end(response.body);
         return;
       }
-      const result = await app.handle({ method, path, body });
+      const headers: Record<string, string> = {};
+      for (const [key, value] of Object.entries(req.headers)) {
+        if (typeof value === 'string') headers[key] = value;
+        else if (Array.isArray(value)) headers[key] = value.join(', ');
+      }
+      const result = await app.handle({ method, path, body, headers });
       const response = buildHttpResponse(result, app.corsOrigin);
       res.writeHead(response.statusCode, response.headers);
       res.end(response.body);

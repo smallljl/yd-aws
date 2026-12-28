@@ -30,9 +30,11 @@ npm --prefix apps/app-view run build
 node apps/android/scripts/check.mjs
 
 # 全量检查（根目录）
-node ci/check-all.mjs
-node ci/check-audit.mjs
+node ci/check-all.mjs                 # 含 Android；只查 server/web/infra 可加 --skip-android
+node ci/check-audit.mjs               # 生产依赖漏洞审计 + 敏感信息扫描
 ```
+
+依赖审计默认访问 `https://registry.npmjs.org`（镜像源可能不支持 audit 端点），可用 `NPM_AUDIT_REGISTRY` 覆盖。
 
 Windows 下 yd-workflow 的 verify 不要直接调用 `npm.cmd`（spawnSync EINVAL），使用 `node` 直接执行脚本。
 

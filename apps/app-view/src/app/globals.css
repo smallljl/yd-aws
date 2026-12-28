@@ -78,6 +78,21 @@ a:hover {
   font-size: 14px;
 }
 
+.admin-key {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  max-width: 360px;
+}
+
+.admin-key input {
+  width: 100%;
+}
+
+.admin-key .muted {
+  font-size: 12px;
+}
+
 .page-layout {
   display: grid;
   gap: 20px;

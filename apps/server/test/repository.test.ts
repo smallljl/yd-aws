@@ -318,6 +318,7 @@ describe('createPgPoolAsync', () => {
     githubToken: undefined,
     githubApiBaseUrl: 'https://api.github.com',
     corsOrigin: '*',
+    writeKey: undefined,
   };
 
   test('默认开启证书与主机名校验并支持自定义 CA', async () => {

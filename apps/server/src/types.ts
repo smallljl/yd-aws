@@ -38,6 +38,7 @@ export interface ApiErrorBody {
 }
 
 export type ErrorCode =
+  | 'UNAUTHORIZED'
   | 'INVALID_USERNAME'
   | 'VALIDATION_ERROR'
   | 'INVALID_JSON'
@@ -53,6 +54,8 @@ export interface HttpRequest {
   method: string;
   path: string;
   body: string | null;
+  /** 请求头，键名大小写不敏感（由适配层归一化后传入）。 */
+  headers?: Record<string, string>;
 }
 
 /** 路由层输出，handler 负责附加 CORS 头与序列化。 */

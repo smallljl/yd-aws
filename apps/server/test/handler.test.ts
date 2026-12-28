@@ -26,12 +26,19 @@ let fakeGitHub: Server;
 let baseUrl = '';
 const originalEnv = { ...process.env };
 
-function event(method: string, path: string, body?: string, base64 = false): LambdaHttpEventV2 {
+function event(
+  method: string,
+  path: string,
+  body?: string,
+  base64 = false,
+  headers?: Record<string, string>,
+): LambdaHttpEventV2 {
   return {
     rawPath: path,
     requestContext: { http: { method, path } },
     body,
     isBase64Encoded: base64,
+    headers,
   };
 }
 
@@ -59,6 +66,7 @@ describe('Lambda handler（API Gateway HTTP API v2 适配）', () => {
       ALLOW_MEMORY_STORE: 'true',
     };
     delete process.env.DB_HOST;
+    delete process.env.ADMIN_API_KEY;
     resetRuntimeForTests();
   });
 
@@ -120,6 +128,25 @@ describe('Lambda handler（API Gateway HTTP API v2 适配）', () => {
 
     const options = await handler(event('OPTIONS', '/profiles'));
     assert.equal(options.statusCode, 204);
+  });
+
+  test('配置 ADMIN_API_KEY 后写请求必须携带 X-Admin-Key', async () => {
+    process.env.ADMIN_API_KEY = 'k1';
+    resetRuntimeForTests();
+    const payload = JSON.stringify({ username: 'octocat' });
+
+    const blocked = await handler(event('POST', '/profiles', payload));
+    assert.equal(blocked.statusCode, 401);
+    assert.equal(JSON.parse(blocked.body).error, 'UNAUTHORIZED');
+
+    const allowed = await handler(
+      event('POST', '/profiles', payload, false, { 'X-Admin-Key': 'k1' }),
+    );
+    assert.equal(allowed.statusCode, 201);
+
+    const read = await handler(event('GET', '/profiles'));
+    assert.equal(read.statusCode, 200);
+    assert.equal(JSON.parse(read.body).items.length, 1);
   });
 
   test('GitHub 上游 404 与 OPTIONS 预检', async () => {

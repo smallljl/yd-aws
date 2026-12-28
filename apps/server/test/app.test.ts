@@ -32,7 +32,15 @@ function fakeGitHub(handler?: (username: string) => Promise<GitHubProfile>): Git
   };
 }
 
-function createTestApp(options: { github?: GitHubClient; now?: () => string; logger?: Logger } = {}) {
+function createTestApp(
+  options: {
+    github?: GitHubClient;
+    now?: () => string;
+    logger?: Logger;
+    writeKey?: string;
+    writeAuthRequired?: boolean;
+  } = {},
+) {
   let tick = 0;
   const repository = new InMemoryProfileRepository({
     now:
@@ -47,6 +55,8 @@ function createTestApp(options: { github?: GitHubClient; now?: () => string; log
     github: options.github ?? fakeGitHub(),
     corsOrigin: 'https://app.example.test',
     logger: options.logger,
+    writeKey: options.writeKey,
+    writeAuthRequired: options.writeAuthRequired,
   });
   return { app, repository };
 }
@@ -250,6 +260,63 @@ describe('createApp 路由与业务', () => {
     assert.equal(wrongGithub.statusCode, 404);
   });
 
+  test('配置 ADMIN_API_KEY 后写接口需要匹配的 X-Admin-Key，GET 仍公开', async () => {
+    const { app } = createTestApp({ writeKey: 'k1', writeAuthRequired: true });
+    const payload = JSON.stringify({ username: 'octocat' });
+
+    const missing = await app.handle({ method: 'POST', path: '/profiles', body: payload });
+    assert.equal(missing.statusCode, 401);
+    assert.equal((missing.body as { error: string }).error, 'UNAUTHORIZED');
+
+    const wrong = await app.handle({
+      method: 'POST',
+      path: '/profiles',
+      body: payload,
+      headers: { 'x-admin-key': 'k2' },
+    });
+    assert.equal(wrong.statusCode, 401);
+
+    const created = await app.handle({
+      method: 'POST',
+      path: '/profiles',
+      body: payload,
+      headers: { 'X-Admin-Key': 'k1' },
+    });
+    assert.equal(created.statusCode, 201);
+
+    const read = await app.handle({ method: 'GET', path: '/profiles', body: null });
+    assert.equal(read.statusCode, 200);
+
+    const deleteBlocked = await app.handle({
+      method: 'DELETE',
+      path: '/profiles/octocat',
+      body: null,
+    });
+    assert.equal(deleteBlocked.statusCode, 401);
+
+    const deleted = await app.handle({
+      method: 'DELETE',
+      path: '/profiles/octocat',
+      body: null,
+      headers: { 'x-admin-key': 'k1' },
+    });
+    assert.equal(deleted.statusCode, 204);
+  });
+
+  test('部署环境要求鉴权但未配置 ADMIN_API_KEY 时拒绝写请求', async () => {
+    const { app } = createTestApp({ writeAuthRequired: true });
+    const blocked = await app.handle({
+      method: 'POST',
+      path: '/profiles',
+      body: JSON.stringify({ username: 'octocat' }),
+    });
+    assert.equal(blocked.statusCode, 500);
+    assert.equal((blocked.body as { error: string }).error, 'INTERNAL_ERROR');
+
+    const list = await app.handle({ method: 'GET', path: '/profiles', body: null });
+    assert.equal(list.statusCode, 200);
+  });
+
   test('未预期异常返回 500 并记录日志且不泄露细节', async () => {
     const errors: string[] = [];
     const logger: Logger = {
@@ -293,7 +360,7 @@ describe('buildHttpResponse', () => {
     );
     assert.equal(response.statusCode, 200);
     assert.equal(response.headers['Access-Control-Allow-Origin'], 'https://app.example.test');
-    assert.equal(response.headers['Access-Control-Allow-Headers'], 'Content-Type');
+    assert.equal(response.headers['Access-Control-Allow-Headers'], 'Content-Type,X-Admin-Key');
     assert.equal(
       response.headers['Access-Control-Allow-Methods'],
       'GET,POST,PUT,DELETE,OPTIONS',

@@ -6,10 +6,15 @@
 
 - 传输：HTTPS JSON，UTF-8，请求与响应 `Content-Type: application/json`（204 除外）。
 - 部署入口：API Gateway HTTP API（`$default` stage），无路径前缀。
-- 认证：无用户登录；接口仅读写本系统数据库与 GitHub 公开用户信息。
+- 认证：GET 接口公开只读；写接口（`POST /profiles`、`PUT /profiles/{username}`、
+  `DELETE /profiles/{username}`）必须携带请求头 `X-Admin-Key`，其值需与服务端环境变量
+  `ADMIN_API_KEY` 一致，否则返回 401 `UNAUTHORIZED`。部署环境（配置了 `DB_HOST`）未配置
+  `ADMIN_API_KEY` 时写接口返回 500 `INTERNAL_ERROR` 拒绝写入；仅本地内存联调可匿名写入。
+  前端不打包密钥，由操作者在页面「写入密钥」输入并保存在 sessionStorage，写请求时发送该请求头。
 - CORS：所有响应带 `Access-Control-Allow-Origin`（来自环境变量 `CORS_ORIGIN`，默认 `*`），
-  `Access-Control-Allow-Headers: Content-Type`，`Access-Control-Allow-Methods: GET,POST,PUT,DELETE,OPTIONS`。
+  `Access-Control-Allow-Headers: Content-Type,X-Admin-Key`，`Access-Control-Allow-Methods: GET,POST,PUT,DELETE,OPTIONS`。
 - 错误响应统一为 `{ "error": "<CODE>", "message": "<人类可读说明>" }`，错误码：
+  - `UNAUTHORIZED`（401，写接口缺少或错误的 `X-Admin-Key`）
   - `INVALID_USERNAME`（400）
   - `VALIDATION_ERROR`（400）
   - `INVALID_JSON`（400）
@@ -75,6 +80,7 @@
 
 - 新记录：201 `{ "profile": Profile }`
 - 已存在：200 `{ "profile": Profile }`，刷新 GitHub 字段，**保留**已有 `note`/`tags`，更新 `updatedAt`。
+- 写接口鉴权：需 `X-Admin-Key`，错误码 `UNAUTHORIZED`(401)。
 - 失败同上。
 
 ### 3. `GET /profiles`
@@ -87,11 +93,11 @@
 
 ### 5. `PUT /profiles/{username}`
 
-请求体见校验规则。200 `{ "profile": Profile }`；参数错误 `VALIDATION_ERROR`(400)；不存在 `PROFILE_NOT_FOUND`(404)。
+请求体见校验规则。需 `X-Admin-Key`（否则 401 `UNAUTHORIZED`）。200 `{ "profile": Profile }`；参数错误 `VALIDATION_ERROR`(400)；不存在 `PROFILE_NOT_FOUND`(404)。
 
 ### 6. `DELETE /profiles/{username}`
 
-204 无响应体；不存在 404 `PROFILE_NOT_FOUND`。
+需 `X-Admin-Key`（否则 401 `UNAUTHORIZED`）。204 无响应体；不存在 404 `PROFILE_NOT_FOUND`。
 
 ### 7. `OPTIONS {任意路径}`
 

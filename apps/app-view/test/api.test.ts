@@ -6,6 +6,7 @@ import {
   deleteProfile,
   listProfiles,
   searchGithubUser,
+  setAdminKey,
   updateProfile,
 } from '@/lib/api';
 import type { GitHubProfile, Profile } from '@/lib/types';
@@ -50,6 +51,7 @@ function mockFetch(response: Response | Promise<Response>) {
 }
 
 afterEach(() => {
+  setAdminKey('');
   vi.unstubAllGlobals();
 });
 
@@ -111,6 +113,20 @@ describe('API 客户端', () => {
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe(`${API_BASE_URL}/profiles/octocat`);
     expect(init.method).toBe('DELETE');
+  });
+
+  it('设置管理密钥后仅写请求携带 X-Admin-Key，读请求不携带', async () => {
+    setAdminKey('k1');
+    const writeFetch = mockFetch(jsonResponse({ profile }, 201));
+    await addProfile('octocat');
+    expect(writeFetch.mock.calls[0]![1].headers).toEqual({
+      'Content-Type': 'application/json',
+      'X-Admin-Key': 'k1',
+    });
+
+    const readFetch = mockFetch(jsonResponse({ items: [profile] }));
+    await listProfiles();
+    expect(readFetch.mock.calls[0]![1].headers).toBeUndefined();
   });
 
   it('优先使用后端返回的错误信息并保留错误码', async () => {

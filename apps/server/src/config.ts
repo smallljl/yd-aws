@@ -14,6 +14,8 @@ export interface AppConfig {
   githubToken: string | undefined;
   githubApiBaseUrl: string;
   corsOrigin: string;
+  /** 写操作鉴权密钥（X-Admin-Key）；未配置时仅本地开发模式允许匿名写入。 */
+  writeKey: string | undefined;
 }
 
 function parsePort(value: string | undefined, fallback: number): number {
@@ -37,5 +39,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     githubToken: env.GITHUB_TOKEN?.trim() || undefined,
     githubApiBaseUrl: env.GITHUB_API_BASE_URL?.trim().replace(/\/+$/, '') || 'https://api.github.com',
     corsOrigin: env.CORS_ORIGIN?.trim() || '*',
+    writeKey: env['ADMIN_API_KEY']?.trim() || undefined,
   };
 }

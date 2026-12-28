@@ -1,0 +1,92 @@
+name: Deploy AWS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # 推荐改用 OIDC（role-to-assume）替代长期访问密钥；当前兼容 Secrets 凭据方式。
+  id-token: write
+
+concurrency:
+  group: deploy-aws-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ secrets.AWS_REGION }}
+  WEB_BUCKET: ${{ secrets.WEB_BUCKET }}
+  CLOUDFRONT_DISTRIBUTION_ID: ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}
+  LAMBDA_FUNCTION_NAME: ${{ secrets.LAMBDA_FUNCTION_NAME }}
+
+jobs:
+  deploy-lambda:
+    name: 测试并部署 Lambda
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/server/package-lock.json
+      - name: 配置 AWS 凭据
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: 打包 Lambda 部署包
+        run: |
+          cd dist
+          rm -f lambda.zip
+          zip -j lambda.zip handler.mjs
+      - name: 更新 Lambda 函数代码
+        run: |
+          aws lambda update-function-code \
+            --function-name "$LAMBDA_FUNCTION_NAME" \
+            --zip-file fileb://dist/lambda.zip
+          aws lambda wait function-updated --function-name "$LAMBDA_FUNCTION_NAME"
+
+  deploy-web:
+    name: 测试并部署 app-view
+    needs: deploy-lambda
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/app-view
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/app-view/package-lock.json
+      - name: 配置 AWS 凭据
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: 构建静态导出
+        env:
+          NEXT_PUBLIC_API_BASE_URL: ${{ secrets.API_BASE_URL }}
+        run: npm run build
+      - name: 同步静态文件到 S3
+        run: aws s3 sync out/ "s3://$WEB_BUCKET" --delete
+      - name: 刷新 CloudFront 缓存
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
+            --paths "/*"

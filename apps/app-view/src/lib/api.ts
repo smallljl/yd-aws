@@ -13,6 +13,14 @@ export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3000'
 ).replace(/\/+$/, '');
 
+/** 写入密钥：仅在用户输入后保存于内存，通过 X-Admin-Key 请求头发送，不打包进构建产物。 */
+let adminKey = '';
+
+/** 设置写操作密钥；传入空字符串表示清除。 */
+export function setAdminKey(key: string): void {
+  adminKey = key.trim();
+}
+
 /** 统一的接口错误类型：保留 HTTP 状态码与后端错误码，message 面向用户展示。 */
 export class ApiRequestError extends Error {
   readonly status: number;
@@ -46,6 +54,7 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
 }
 
 const ERROR_FALLBACKS: Record<string, string> = {
+  UNAUTHORIZED: '写入操作需要正确的管理密钥',
   INVALID_USERNAME: 'GitHub 用户名格式不正确',
   GITHUB_USER_NOT_FOUND: '未找到该 GitHub 用户',
   PROFILE_NOT_FOUND: '该人员信息不存在或已被删除',
@@ -67,11 +76,15 @@ function toApiError(status: number, payload: unknown): ApiRequestError {
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<RequestResult<T>> {
+  const method = options.method ?? 'GET';
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (method !== 'GET' && adminKey) headers['X-Admin-Key'] = adminKey;
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
-      method: options.method ?? 'GET',
-      headers: options.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      method,
+      headers: Object.keys(headers).length > 0 ? headers : undefined,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch {
