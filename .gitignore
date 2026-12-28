@@ -3,3 +3,13 @@ node_modules/
 dist/
 *.log
 .scratch/
+
+# Next.js 与 Android 构建产物/本机配置
+apps/app-view/.next/
+apps/app-view/out/
+apps/app-view/next-env.d.ts
+apps/android/.gradle/
+apps/android/.kotlin/
+apps/android/build/
+apps/android/app/build/
+apps/android/local.properties

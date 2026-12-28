@@ -12,7 +12,7 @@
 ```text
 apps/android/
   settings.gradle.kts / build.gradle.kts / gradle.properties
-  gradle/libs.versions.toml + gradle/wrapper/*
+  gradle/libs.versions.toml
   app/build.gradle.kts / app/proguard-rules.pro
   app/src/main/AndroidManifest.xml
   app/src/main/res/values/{strings.xml,themes.xml,colors.xml}
@@ -67,7 +67,9 @@ design/android-ui-mockup.html
 
 ## 本地构建环境
 
-Android 构建需要 JDK 17+ 与 Android SDK（platform 35、build-tools 35.0.0）。
-`apps/android/scripts/check.mjs` 检查 `JAVA_HOME`/`java`、`ANDROID_HOME`/`ANDROID_SDK_ROOT`/`local.properties`，
-齐全时执行 `gradlew testDebugUnitTest assembleDebug`，否则给出缺失项说明并返回非零。
-GitHub Actions 的 `ci.yml` 使用 ubuntu + Temurin 17 + `android-actions/setup-android` 执行同样的构建。
+Android 构建需要 Gradle 8.9、JDK 17+ 与 Android SDK（platform 35、build-tools 35.0.0）。
+仓库不提交 `gradle-wrapper.jar`（yd-workflow 独立审查拒绝二进制差异），`apps/android/scripts/check.mjs`
+通过 `GRADLE_BIN`/`GRADLE_HOME`/PATH 查找 Gradle 8.9，并检查 `JAVA_HOME`/`java` 与
+`ANDROID_HOME`/`ANDROID_SDK_ROOT`，齐全时执行 `gradle testDebugUnitTest assembleDebug`，否则给出缺失项说明并返回非零。
+GitHub Actions 的 `ci.yml` 使用 ubuntu + Temurin 17 + `android-actions/setup-android` + `gradle/actions/setup-gradle`
+（`gradle-version: 8.9`）执行同样的构建。

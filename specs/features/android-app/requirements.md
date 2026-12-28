@@ -5,7 +5,8 @@
 
 ## AC-AND-01 项目骨架与数据层
 
-- 使用 Kotlin Gradle DSL（含 Gradle Wrapper 与 version catalog），`minSdk 26`，`compileSdk 35`，`targetSdk 35`。
+- 使用 Kotlin Gradle DSL（Gradle 8.9 + version catalog，AGP 8.7.3、Kotlin 2.0.21），`minSdk 26`，`compileSdk 35`，`targetSdk 35`。
+  仓库不提交 `gradle-wrapper.jar` 二进制文件（yd-workflow 审查拒绝二进制变更），本地与 CI 直接使用 Gradle 8.9。
 - 应用包名 `com.yd.githubprofiles`，使用 Jetpack Compose Material3、Retrofit + OkHttp + kotlinx.serialization、
   Coil（头像加载）。
 - `BuildConfig.API_BASE_URL` 来自 Gradle 属性 `API_BASE_URL`（`-PAPI_BASE_URL` 或环境变量），默认 `http://10.0.2.2:3000`；
@@ -38,8 +39,9 @@
 
 - JVM 单元测试使用 fake repository 覆盖：加载成功、加载失败、本地筛选（用户名/昵称/标签、空结果）、
   刷新重置错误状态。
-- `apps/android/scripts/check.mjs` 优先运行 `./gradlew testDebugUnitTest assembleDebug`（Windows 使用 `gradlew.bat`），
-  需要 JDK 17+ 与 Android SDK；若本机缺少工具链则输出明确的缺失项与安装指引并返回非零。
+- `apps/android/scripts/check.mjs` 查找可用 Gradle 8.9（`GRADLE_HOME`/`GRADLE_BIN`/PATH）并运行
+  `testDebugUnitTest assembleDebug`，需要 JDK 17+ 与 Android SDK（platform 35、build-tools 35.0.0）；
+  若本机缺少工具链则输出明确的缺失项与安装指引并返回非零。
 
 ## AC-AND-06 主题与视觉
 
