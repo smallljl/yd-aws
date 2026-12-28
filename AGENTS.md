@@ -1,0 +1,40 @@
+# AGENTS.md
+
+## 项目概述
+
+GitHub 人员信息管理系统：搜索 GitHub 用户名、查看公开信息、加入数据库、修改（备注/标签）、删除、展示。
+
+- `apps/server`：TypeScript Lambda API（`app → server`），Aurora Serverless v2 PostgreSQL，经 NAT/IGW 出网访问 GitHub。
+- `apps/app-view`：Next.js（`output: 'export'`）前端，部署到 S3 + CloudFront（即 `app-view` 模块）。
+- `apps/android`：Kotlin + Jetpack Compose Android 应用，展示已入库人员。
+- `infra/`、`.github/workflows/`、`ci/`：AWS 控制台部署手册、GitHub Actions、校验脚本。
+- 根目录的 `workflow.mjs`、`scripts/`、`web/`、`docs/`、`test/` 属于 yd-workflow 工作流引擎本身，业务开发不要修改。
+
+## 共享契约
+
+接口与数据模型以 [specs/contracts/api.md](specs/contracts/api.md) 为准，改动需同步三端。
+
+## 常用命令
+
+```powershell
+# 后端
+node --test apps/server/test              # 需要 Node 22（原生运行 .ts）
+node apps/server/node_modules/typescript/bin/tsc -p apps/server/tsconfig.json
+
+# 前端
+npm --prefix apps/app-view run test
+npm --prefix apps/app-view run build
+
+# 全量检查（根目录）
+node ci/check-all.mjs
+node ci/check-audit.mjs
+```
+
+Windows 下 yd-workflow 的 verify 不要直接调用 `npm.cmd`（spawnSync EINVAL），使用 `node` 直接执行脚本。
+
+## 开发约定
+
+- 统一 TypeScript strict；缩进 2 空格、行宽 100、句尾分号；文件/目录 kebab-case，变量 camelCase，组件 PascalCase。
+- 敏感信息只放环境变量或 GitHub Secrets，禁止提交真实密钥、`.env`、构建产物与依赖目录。
+- AWS 资源变更只在 AWS 控制台可视化操作，不使用 AWS CLI 修改资源。
+- 注释与提交信息使用中文；接口字段与契约保持 camelCase。

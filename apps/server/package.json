@@ -1,0 +1,25 @@
+{
+  "name": "yd-github-profiles-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GitHub profiles Lambda API (app -> server)",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test",
+    "build": "node scripts/build.mjs",
+    "dev": "node src/local-server.ts"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2"
+  }
+}
