@@ -331,6 +331,18 @@ curl -s -o /dev/null -w "%{http_code}\n" -X DELETE "$API_BASE/profiles/octocat" 
    - 缓存行为：默认即可；**错误页**：添加自定义错误响应 403、404 → 响应代码 200，响应页面路径 `/index.html`。
    - Web 应用程序防火墙（WAF）：不启用。
 2. 创建完成后，按 CloudFront 页面提示把 OAC 策略复制到 S3 桶策略（CloudFront 页面会显示「复制策略」按钮，进入 S3 → 权限 → 存储桶策略 → 编辑并粘贴）。
+3. **子路径重写**（`/security/` 等静态导出子页面）：浏览器打开 CloudFront 页面 → 函数 → 创建函数，名称 `yd-app-view-rewrite`，运行时 `cloudfront-js-2.0`，粘贴以下代码并保存发布：
+   ```js
+   function handler(event) {
+     var request = event.request;
+     var uri = request.uri;
+     if (uri.endsWith('/')) request.uri = uri + 'index.html';
+     else if (uri.indexOf('.') === -1) request.uri = uri + '/index.html';
+     return request;
+   }
+   ```
+   回到分发 → 行为 → 默认行为 → 编辑 → 函数关联 → 查看器请求选择 `yd-app-view-rewrite` → 保存更改。
+   直接打开与刷新 `https://<cloudfront-domain>/security/` 应返回安全运营看板页面，不再落到人员管理首页。
 3. 等待分发状态「已部署」，复制分发域名 `https://<xxxx>.cloudfront.net`。
 
 ### 7.3 收紧 CORS 并更新配置

@@ -92,3 +92,4 @@ POST /security/blacklist (X-Admin-Key: <ADMIN_API_KEY>)
 - WAF、Synthetics Canary、CloudWatch 指标/告警、SNS、SQS 按用量计费；PR 环境随 PR 关闭销毁。
 - 演练前确认预算与告警，结束后删除临时 EC2、清理业务黑名单测试地址、按需关闭 SNS 邮件订阅。
 - 服务端仅在 SAM/CDK 中授予 `events:PutEvents`、`wafv2:GetIPSet/UpdateIPSet`、`cloudwatch:GetMetricStatistics` 所需最小权限。
+- 安全看板 WAF 指标查询使用 `WAF_METRICS_PREFIX`（生产 `ydGithubProfilesProdWaf`、PR 环境 `ydProfilesPr<n>Waf`）拼接规则后缀，与 SAM/CDK WebACL 的 `VisibilityConfig.MetricName` 一致（如 `...Blacklist`、`...Common`、`...Sqli`）；`WAF_WEB_ACL_NAME` 仅用于展示。CloudFront 静态站点需配置查看器请求函数将 `/security/` 重写为 `/security/index.html`（PR 栈已自动创建，生产见部署手册 7.2）。

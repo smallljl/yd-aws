@@ -325,6 +325,7 @@ describe('createPgPoolAsync', () => {
     blacklistIpSetId: undefined,
     securityMetricsMode: 'demo',
     wafWebAclName: undefined,
+    wafMetricsPrefix: undefined,
     canaryName: undefined,
     metricsFunctionName: undefined,
     awsRegion: 'ap-southeast-2',

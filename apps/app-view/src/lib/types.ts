@@ -45,3 +45,63 @@ export interface ProfileResponse {
 export interface ProfilesResponse {
   items: Profile[];
 }
+
+export interface WafBlockedRule {
+  ruleName: string;
+  blockedRequests: number;
+}
+
+export interface SecurityOverview {
+  generatedAt: string;
+  windowHours: number;
+  source: 'aws' | 'demo';
+  waf: {
+    webAclName: string;
+    allowedRequests: number;
+    blockedRequests: number;
+    blockRate: number;
+    topBlockedRules: WafBlockedRule[];
+  };
+  lambda: {
+    functionName: string;
+    invocations: number;
+    errors: number;
+    errorRate: number;
+  };
+  canary: {
+    name: string;
+    successPercent: number;
+    status: 'healthy' | 'degraded' | 'unknown';
+  };
+  blacklist: {
+    source: 'waf' | 'memory';
+    count: number;
+  };
+}
+
+export interface SecurityOverviewResponse {
+  overview: SecurityOverview;
+}
+
+export interface BlacklistItem {
+  ip: string;
+  reason?: string;
+}
+
+export interface BlacklistResponse {
+  source: 'waf' | 'memory';
+  items: BlacklistItem[];
+}
+
+export interface BlacklistEntry {
+  ip: string;
+  action: 'block' | 'unblock';
+  reason?: string;
+  requestedAt: string;
+}
+
+export interface BlacklistUpdateResult {
+  accepted: true;
+  mode: 'eventbridge' | 'memory';
+  entry: BlacklistEntry;
+}

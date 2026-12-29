@@ -1,11 +1,15 @@
 import type {
   ApiErrorBody,
+  BlacklistResponse,
+  BlacklistUpdateResult,
   GitHubProfile,
   GitHubProfileResponse,
   Profile,
   ProfilePatch,
   ProfileResponse,
   ProfilesResponse,
+  SecurityOverview,
+  SecurityOverviewResponse,
 } from './types';
 
 const configuredBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
@@ -64,6 +68,9 @@ const ERROR_FALLBACKS: Record<string, string> = {
   GITHUB_API_ERROR: 'GitHub 接口暂时不可用，请稍后重试',
   VALIDATION_ERROR: '提交内容不符合要求',
   INVALID_JSON: '请求内容格式不正确',
+  SECURITY_EVENT_FAILED: '安全事件发布失败，请稍后重试',
+  WAF_UNAVAILABLE: 'WAF 黑名单暂不可用，请稍后重试',
+  METRICS_UNAVAILABLE: '安全运营指标暂不可用，请稍后重试',
   INTERNAL_ERROR: '服务器内部错误，请稍后重试',
 };
 
@@ -148,4 +155,37 @@ export async function updateProfile(username: string, patch: ProfilePatch): Prom
 /** 删除人员信息。 */
 export async function deleteProfile(username: string): Promise<void> {
   await request<void>(`/profiles/${encodeURIComponent(username)}`, { method: 'DELETE' });
+}
+
+/** 获取安全运营概览（WAF、Lambda、Canary 与业务黑名单统计）。 */
+export async function getSecurityOverview(): Promise<SecurityOverview> {
+  const { data } = await request<SecurityOverviewResponse>('/security/overview');
+  return data.overview;
+}
+
+/** 获取业务黑名单条目。 */
+export async function listBlacklist(): Promise<BlacklistResponse> {
+  const { data } = await request<Partial<BlacklistResponse>>('/security/blacklist');
+  return {
+    source: data?.source === 'waf' ? 'waf' : 'memory',
+    items: Array.isArray(data?.items) ? data.items : [],
+  };
+}
+
+/** 拉黑或移出业务黑名单 IP/CIDR（写请求自动携带 X-Admin-Key）。 */
+export async function updateBlacklist(
+  ip: string,
+  action: 'block' | 'unblock',
+  reason?: string,
+): Promise<BlacklistUpdateResult> {
+  const trimmedReason = reason?.trim();
+  const { data } = await request<BlacklistUpdateResult>('/security/blacklist', {
+    method: 'POST',
+    body: {
+      ip,
+      action,
+      ...(trimmedReason ? { reason: trimmedReason } : {}),
+    },
+  });
+  return data;
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { EditProfileDialog } from '@/components/edit-profile-dialog';
@@ -213,6 +214,9 @@ export default function HomePage() {
         <p className="page-subtitle">
           搜索 GitHub 用户，将公开信息加入数据库，并维护本地备注与标签。
         </p>
+        <nav className="page-nav" aria-label="页面导航">
+          <Link href="/security">进入安全运营看板 →</Link>
+        </nav>
         <div className="admin-key">
           <label htmlFor="admin-key">写入密钥</label>
           <input

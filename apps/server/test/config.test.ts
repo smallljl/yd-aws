@@ -23,6 +23,7 @@ test('loadConfig 提供设计默认值', () => {
     blacklistIpSetId: undefined,
     securityMetricsMode: 'demo',
     wafWebAclName: undefined,
+    wafMetricsPrefix: undefined,
     canaryName: undefined,
     metricsFunctionName: undefined,
     awsRegion: 'ap-southeast-2',
@@ -51,6 +52,7 @@ test('loadConfig 读取覆盖值并校验非法端口', () => {
     BUSINESS_BLACKLIST_IP_SET_ID: 'set-1',
     SECURITY_METRICS_MODE: 'aws',
     WAF_WEB_ACL_NAME: 'yd-waf',
+    WAF_METRICS_PREFIX: 'ydWafMetrics',
     CANARY_NAME: 'yd-canary',
     METRICS_FUNCTION_NAME: 'yd-fn',
     AWS_REGION: 'ap-southeast-2',
@@ -77,6 +79,7 @@ test('loadConfig 读取覆盖值并校验非法端口', () => {
   assert.equal(config.blacklistIpSetId, 'set-1');
   assert.equal(config.securityMetricsMode, 'aws');
   assert.equal(config.wafWebAclName, 'yd-waf');
+  assert.equal(config.wafMetricsPrefix, 'ydWafMetrics');
   assert.equal(config.canaryName, 'yd-canary');
   assert.equal(config.metricsFunctionName, 'yd-fn');
   assert.equal(config.awsRegion, 'ap-southeast-2');

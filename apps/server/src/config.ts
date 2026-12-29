@@ -28,6 +28,8 @@ export interface AppConfig {
   /** 安全运营指标来源：aws 使用 CloudWatch/WAF，其余使用演示数据。 */
   securityMetricsMode: 'aws' | 'demo';
   wafWebAclName: string | undefined;
+  /** WAF CloudWatch 指标名前缀：WebACL 维度使用该值，规则维度为前缀 + 规则后缀。 */
+  wafMetricsPrefix: string | undefined;
   canaryName: string | undefined;
   metricsFunctionName: string | undefined;
   awsRegion: string;
@@ -62,6 +64,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     blacklistIpSetId: env.BUSINESS_BLACKLIST_IP_SET_ID?.trim() || undefined,
     securityMetricsMode: env.SECURITY_METRICS_MODE?.trim() === 'aws' ? 'aws' : 'demo',
     wafWebAclName: env.WAF_WEB_ACL_NAME?.trim() || undefined,
+    wafMetricsPrefix: env.WAF_METRICS_PREFIX?.trim() || undefined,
     canaryName: env.CANARY_NAME?.trim() || undefined,
     metricsFunctionName:
       env.METRICS_FUNCTION_NAME?.trim() || env.AWS_LAMBDA_FUNCTION_NAME?.trim() || undefined,

@@ -41,4 +41,13 @@ if (!existsSync(join(root, 'out', '_next'))) {
   console.error('[app-view] out/_next 静态资源目录缺失');
   process.exit(1);
 }
+const securityHtmlPath = join(root, 'out', 'security', 'index.html');
+if (!existsSync(securityHtmlPath)) {
+  console.error('[app-view] 构建未生成 out/security/index.html');
+  process.exit(1);
+}
+if (!readFileSync(securityHtmlPath, 'utf8').includes('安全运营看板')) {
+  console.error('[app-view] out/security/index.html 缺少安全运营看板内容');
+  process.exit(1);
+}
 console.log('\n[app-view] 全部检查通过');

@@ -279,6 +279,7 @@ export class PrEnvironmentStack extends cdk.Stack {
       eventBusName: `yd-profiles-pr-${prNumber}-security-bus`,
     });
     const canaryName = `yd-profiles-pr-${prNumber}-canary`;
+    const wafMetrics = `ydProfilesPr${prNumber}Waf`;
     const apiFunction = new nodejs.NodejsFunction(this, 'ProfilesApiFunction', {
       functionName: `yd-profiles-pr-${prNumber}-api`,
       description: `PR ${prNumber} GitHub 人员 API：经内部 ALB 读取 Go 数据服务`,
@@ -298,6 +299,7 @@ export class PrEnvironmentStack extends cdk.Stack {
         BUSINESS_BLACKLIST_IP_SET_ID: businessBlacklistIpSet.attrId,
         SECURITY_METRICS_MODE: 'aws',
         WAF_WEB_ACL_NAME: `yd-profiles-pr-${prNumber}-waf`,
+        WAF_METRICS_PREFIX: wafMetrics,
         CANARY_NAME: canaryName,
       },
       bundling: {
@@ -455,17 +457,17 @@ exports.handler = async function () {
       treatMissingData: cloudwatch.TreatMissingData.BREACHING,
     });
 
-    const wafMetrics = `ydProfilesPr${prNumber}Waf`;
+    // 规则指标后缀与 apps/server/src/security/metrics.ts 的 WAF_RULE_METRIC_SUFFIXES 保持一致。
     const managedRuleGroups = [
-      'AWSManagedRulesCommonRuleSet',
-      'AWSManagedRulesKnownBadInputsRuleSet',
-      'AWSManagedRulesSQLiRuleSet',
-      'AWSManagedRulesLinuxRuleSet',
-      'AWSManagedRulesAdminProtectionRuleSet',
-      'AWSManagedRulesAmazonIpReputationList',
-      'AWSManagedRulesAnonymousIpList',
+      { name: 'AWSManagedRulesCommonRuleSet', suffix: 'Common' },
+      { name: 'AWSManagedRulesKnownBadInputsRuleSet', suffix: 'KnownBadInputs' },
+      { name: 'AWSManagedRulesSQLiRuleSet', suffix: 'Sqli' },
+      { name: 'AWSManagedRulesLinuxRuleSet', suffix: 'Linux' },
+      { name: 'AWSManagedRulesAdminProtectionRuleSet', suffix: 'AdminProtection' },
+      { name: 'AWSManagedRulesAmazonIpReputationList', suffix: 'IpReputation' },
+      { name: 'AWSManagedRulesAnonymousIpList', suffix: 'AnonymousIp' },
     ];
-    const managedRules = managedRuleGroups.map((name, index) => ({
+    const managedRules = managedRuleGroups.map(({ name, suffix }, index) => ({
       name,
       priority: 10 + index,
       overrideAction: { none: {} },
@@ -477,7 +479,7 @@ exports.handler = async function () {
       },
       visibilityConfig: {
         cloudWatchMetricsEnabled: true,
-        metricName: `${wafMetrics}${name.replace('AWSManagedRules', '')}`,
+        metricName: `${wafMetrics}${suffix}`,
         sampledRequestsEnabled: true,
       },
     }));
@@ -573,6 +575,23 @@ exports.handler = async function () {
       enforceSSL: true,
     });
 
+    // Next.js 静态导出启用 trailingSlash，子路径如 /security/ 需重写到 /security/index.html。
+    const webRewriteFunction = new cloudfront.Function(this, 'WebRewriteFunction', {
+      functionName: `yd-profiles-pr-${prNumber}-web-rewrite`,
+      comment: '静态导出目录路径补齐 index.html',
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
+      code: cloudfront.FunctionCode.fromInline(
+        [
+          'function handler(event) {',
+          '  var request = event.request;',
+          '  var uri = request.uri;',
+          "  if (uri.endsWith('/')) { request.uri = uri + 'index.html'; }",
+          "  else if (uri.indexOf('.') === -1) { request.uri = uri + '/index.html'; }",
+          '  return request;',
+          '}',
+        ].join('\n'),
+      ),
+    });
     const distribution = new cloudfront.Distribution(this, 'WebDistribution', {
       comment: `yd-profiles-pr-${prNumber} 前端与 /api 转发`,
       defaultRootObject: 'index.html',
@@ -581,6 +600,12 @@ exports.handler = async function () {
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
         compress: true,
+        functionAssociations: [
+          {
+            eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
+            function: webRewriteFunction,
+          },
+        ],
       },
       additionalBehaviors: {
         '/api/*': {

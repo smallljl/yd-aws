@@ -257,6 +257,8 @@ describe('单 PR 栈 YdProfilesPr7', () => {
     assert.match(functionJson, /BUSINESS_BLACKLIST_IP_SET_NAME/);
     assert.match(functionJson, /yd-profiles-pr-7-blacklist/);
     assert.match(functionJson, /SECURITY_METRICS_MODE/);
+    assert.match(functionJson, /WAF_METRICS_PREFIX/);
+    assert.match(functionJson, /ydProfilesPr7Waf/);
     assert.match(functionJson, /yd-profiles-pr-7-canary/);
     const policies = JSON.stringify(pr.findResources('AWS::IAM::Policy'));
     assert.match(policies, /events:PutEvents/);
@@ -283,6 +285,33 @@ describe('单 PR 栈 YdProfilesPr7', () => {
     assert.match(distributionJson, /"DefaultRootObject":"index.html"/);
     assert.match(distributionJson, /"OriginAccessControlId"/);
     assert.match(distributionJson, /execute-api/);
+    assert.match(distributionJson, /"FunctionAssociations"/);
+    assert.match(distributionJson, /"EventType":"viewer-request"/);
+    assert.match(distributionJson, /WebRewriteFunction/);
+    const rewriteJson = JSON.stringify(pr.findResources('AWS::CloudFront::Function'));
+    assert.match(rewriteJson, /yd-profiles-pr-7-web-rewrite/);
+    assert.match(rewriteJson, /cloudfront-js-2\.0/);
+    assert.match(rewriteJson, /index\.html/);
+    assert.match(rewriteJson, /endsWith/);
+  });
+
+  test('WAF 规则指标名与后端查询映射一致', () => {
+    const wafJson = JSON.stringify(pr.findResources('AWS::WAFv2::WebACL'));
+    for (const metricName of [
+      'ydProfilesPr7Waf',
+      'ydProfilesPr7WafAllowCanary',
+      'ydProfilesPr7WafBlacklist',
+      'ydProfilesPr7WafCommon',
+      'ydProfilesPr7WafKnownBadInputs',
+      'ydProfilesPr7WafSqli',
+      'ydProfilesPr7WafLinux',
+      'ydProfilesPr7WafAdminProtection',
+      'ydProfilesPr7WafIpReputation',
+      'ydProfilesPr7WafAnonymousIp',
+      'ydProfilesPr7WafRate',
+    ]) {
+      assert.match(wafJson, new RegExp(metricName));
+    }
   });
 });
 

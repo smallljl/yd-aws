@@ -4,12 +4,15 @@ import {
   ApiRequestError,
   addProfile,
   deleteProfile,
+  getSecurityOverview,
+  listBlacklist,
   listProfiles,
   searchGithubUser,
   setAdminKey,
+  updateBlacklist,
   updateProfile,
 } from '@/lib/api';
-import type { GitHubProfile, Profile } from '@/lib/types';
+import type { GitHubProfile, Profile, SecurityOverview } from '@/lib/types';
 
 const githubProfile: GitHubProfile = {
   username: 'Octocat',
@@ -171,6 +174,80 @@ describe('API 客户端', () => {
       status: 0,
       code: 'NETWORK_ERROR',
       message: '无法连接服务器，请检查网络或 API 地址',
+    });
+  });
+
+  it('getSecurityOverview 返回概览数据且读请求不携带管理密钥', async () => {
+    const overview: SecurityOverview = {
+      generatedAt: '2026-03-01T00:00:00.000Z',
+      windowHours: 24,
+      source: 'demo',
+      waf: {
+        webAclName: 'acl',
+        allowedRequests: 100,
+        blockedRequests: 25,
+        blockRate: 0.2,
+        topBlockedRules: [{ ruleName: 'BusinessBlacklist', blockedRequests: 25 }],
+      },
+      lambda: { functionName: 'fn', invocations: 10, errors: 1, errorRate: 0.1 },
+      canary: { name: 'canary', successPercent: 99, status: 'healthy' },
+      blacklist: { source: 'memory', count: 0 },
+    };
+    setAdminKey('k1');
+    const fetchMock = mockFetch(jsonResponse({ overview }));
+
+    await expect(getSecurityOverview()).resolves.toEqual(overview);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`${API_BASE_URL}/security/overview`);
+    expect(init).toEqual({ method: 'GET', headers: undefined, body: undefined });
+  });
+
+  it('listBlacklist 规范化来源与条目并容忍异常结构', async () => {
+    mockFetch(jsonResponse({ source: 'waf', items: [{ ip: '203.0.113.1/32' }] }));
+    await expect(listBlacklist()).resolves.toEqual({
+      source: 'waf',
+      items: [{ ip: '203.0.113.1/32' }],
+    });
+
+    mockFetch(jsonResponse({ source: 'other', items: 'oops' }));
+    await expect(listBlacklist()).resolves.toEqual({ source: 'memory', items: [] });
+  });
+
+  it('updateBlacklist 携带 X-Admin-Key 并提交去除空白的原因', async () => {
+    setAdminKey('secret-key');
+    const result = {
+      accepted: true,
+      mode: 'eventbridge',
+      entry: {
+        ip: '203.0.113.9/32',
+        action: 'block',
+        reason: '暴力探测',
+        requestedAt: '2026-03-01T00:00:00.000Z',
+      },
+    };
+    const fetchMock = mockFetch(jsonResponse(result, 202));
+
+    await expect(updateBlacklist('203.0.113.9', 'block', '  暴力探测  ')).resolves.toEqual(
+      result,
+    );
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`${API_BASE_URL}/security/blacklist`);
+    expect(init.method).toBe('POST');
+    expect(init.headers).toEqual({
+      'Content-Type': 'application/json',
+      'X-Admin-Key': 'secret-key',
+    });
+    expect(JSON.parse(init.body)).toEqual({
+      ip: '203.0.113.9',
+      action: 'block',
+      reason: '暴力探测',
+    });
+
+    const unblockFetch = mockFetch(jsonResponse({ ...result, entry: { ...result.entry, action: 'unblock' } }, 202));
+    await updateBlacklist('203.0.113.9/32', 'unblock', '   ');
+    expect(JSON.parse(unblockFetch.mock.calls[0]![1].body)).toEqual({
+      ip: '203.0.113.9/32',
+      action: 'unblock',
     });
   });
 });

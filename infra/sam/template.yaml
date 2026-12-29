@@ -109,6 +109,7 @@ Resources:
           BUSINESS_BLACKLIST_IP_SET_ID: !Select [1, !Split ['|', !Ref BusinessBlacklistIpSet]]
           SECURITY_METRICS_MODE: aws
           WAF_WEB_ACL_NAME: yd-github-profiles-prod-waf
+          WAF_METRICS_PREFIX: ydGithubProfilesProdWaf
           CANARY_NAME: yd-github-profiles-prod-canary
       VpcConfig:
         SubnetIds: !Ref VpcSubnetIds

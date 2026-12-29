@@ -68,6 +68,10 @@ check(runbook.includes('处理程序（Handler）改为 `handler.handler`'), '�
 check(runbook.includes('yd-sg-db') && runbook.includes('禁止把'), '部署手册缺少数据库安全组最小权限约束');
 check(runbook.includes('控制浏览器打开 AWS 管理页面'), '部署手册未说明控制浏览器可视化操作方式');
 check(!runbook.includes('控制台 →'), '部署手册不应要求通过控制台操作，应改为浏览器可视化页面操作');
+check(
+  runbook.includes('yd-app-view-rewrite') && runbook.includes('/security/'),
+  '部署手册缺少 CloudFront 子路径重写函数与 /security/ 验证说明',
+);
 for (const keyword of ['handler.handler', 'ADMIN_API_KEY', 'X-Admin-Key', '始终签署请求', '写入密钥']) {
   check(runbook.includes(keyword), `部署手册缺少关键配置说明: ${keyword}`);
 }
@@ -302,6 +306,7 @@ for (const fragment of [
   'BUSINESS_BLACKLIST_IP_SET_NAME',
   'SECURITY_METRICS_MODE',
   'WAF_WEB_ACL_NAME',
+  'WAF_METRICS_PREFIX: ydGithubProfilesProdWaf',
   'CANARY_NAME',
   'events:PutEvents',
   'wafv2:GetIPSet',
@@ -376,7 +381,12 @@ for (const fragment of [
   'BUSINESS_BLACKLIST_IP_SET_NAME',
   'SECURITY_METRICS_MODE',
   'WAF_WEB_ACL_NAME',
+  'WAF_METRICS_PREFIX',
   'CANARY_NAME',
+  'cloudfront.Function',
+  'FunctionRuntime.JS_2_0',
+  'functionAssociations',
+  'web-rewrite',
   'cloudwatch:GetMetricStatistics',
 ]) {
   check(cdkPr.includes(fragment), `pr-environment-stack 缺少关键配置: ${fragment}`);

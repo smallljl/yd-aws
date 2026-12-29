@@ -3,6 +3,10 @@ import type { GitHubClient } from './github.ts';
 import type { ProfileRepository } from './repository.ts';
 import { matchRoute } from './router.ts';
 import { createBlacklistService } from './security/blacklist.ts';
+import {
+  buildSecurityOverview,
+  DemoSecurityMetricsProvider,
+} from './security/metrics.ts';
 import type { SecurityRuntime } from './security/runtime.ts';
 import {
   ApiError,
@@ -83,6 +87,7 @@ export function createApp(deps: AppDependencies): App {
   const writeAuthRequired = deps.writeAuthRequired === true || Boolean(adminKey);
   const security: SecurityRuntime = deps.security ?? {
     blacklist: createBlacklistService({ region: 'ap-southeast-2' }),
+    metrics: new DemoSecurityMetricsProvider(),
   };
 
   function requireWriteAuth(request: HttpRequest): void {
@@ -166,6 +171,14 @@ export function createApp(deps: AppDependencies): App {
         const payload = parseJsonBody(request.body);
         const result = await security.blacklist.update(payload);
         return { statusCode: 202, body: result };
+      }
+
+      case 'getSecurityOverview': {
+        const [metrics, blacklist] = await Promise.all([
+          security.metrics.getMetrics(),
+          security.blacklist.list(),
+        ]);
+        return { statusCode: 200, body: { overview: buildSecurityOverview(metrics, blacklist) } };
       }
     }
   }
