@@ -322,6 +322,21 @@ Resources:
                 - wafv2:GetIPSet
                 - wafv2:UpdateIPSet
               Resource: !GetAtt BusinessBlacklistIpSet.Arn
+            - Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt BusinessBlacklistDlq.Arn
+
+  # 函数异步消费失败（重试耗尽）保留到同一 DLQ；EventBridge 目标 DLQ 仅覆盖投递失败。
+  BusinessBlacklistFunctionInvokeConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref BusinessBlacklistFunction
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 2
+      MaximumEventAgeInSeconds: 3600
+      DestinationConfig:
+        OnFailure:
+          Destination: !GetAtt BusinessBlacklistDlq.Arn
 
   BusinessBlacklistRule:
     Type: AWS::Events::Rule
@@ -364,6 +379,14 @@ Resources:
             Condition:
               ArnEquals:
                 aws:SourceArn: !GetAtt BusinessBlacklistRule.Arn
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt BusinessBlacklistDlq.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt BusinessBlacklistFunction.Arn
 
   BusinessBlacklistFunctionPermission:
     Type: AWS::Lambda::Permission

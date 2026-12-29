@@ -246,6 +246,11 @@ describe('单 PR 栈 YdProfilesPr7', () => {
     pr.hasResourceProperties('AWS::SQS::Queue', {
       QueueName: 'yd-profiles-pr-7-blacklist-dlq',
     });
+    const invokeConfigs = pr.findResources('AWS::Lambda::EventInvokeConfig');
+    const invokeJson = JSON.stringify(invokeConfigs);
+    assert.match(invokeJson, /OnFailure/);
+    assert.match(invokeJson, /BusinessBlacklistDlq/);
+    assert.match(invokeJson, /MaximumRetryAttempts/);
     const functions = pr.findResources('AWS::Lambda::Function');
     const functionJson = JSON.stringify(functions);
     assert.match(functionJson, /SECURITY_EVENT_BUS_NAME/);

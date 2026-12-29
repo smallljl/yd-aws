@@ -8,5 +8,5 @@
   <!-- yd {"kind":"code","paths":["infra/cdk/lib/pr-environment-stack.ts","infra/cdk/test/stack.test.ts"],"dependsOn":[]} -->
 - [x] T-SEC-03 服务端业务黑名单 API、EventBridge 发布/消费 Lambda、SigV4 客户端与单测 (AC-SEC-03、AC-SEC-04)
   <!-- yd {"kind":"code","paths":["apps/server"],"dependsOn":[]} -->
-- [ ] T-SEC-04 部署工作流参数、共享契约、安全手册与 check-infra 断言 (AC-SEC-05)
+- [x] T-SEC-04 部署工作流参数、共享契约、安全手册与 check-infra 断言 (AC-SEC-05)
   <!-- yd {"kind":"code","paths":["ci/check-infra.mjs","infra/architecture.md","infra/security-runbook.md","specs/contracts/api.md",".github/workflows/deploy-prod-sam.yml"],"dependsOn":["T-SEC-01","T-SEC-02","T-SEC-03"]} -->

@@ -11,7 +11,7 @@
 - 内部 Go 数据服务（`apps/go-service`，由 Lambda 通过 `GO_SERVICE_URL` 访问）：使用相同资源路径与
   错误格式，供 Lambda 代读写数据库；接口细节见文末「Go 服务内部契约」。
 - 认证：GET 接口公开只读；写接口（`POST /profiles`、`PUT /profiles/{username}`、
-  `DELETE /profiles/{username}`）必须携带请求头 `X-Admin-Key`，其值需与服务端环境变量
+  `DELETE /profiles/{username}`、`POST /security/blacklist`）必须携带请求头 `X-Admin-Key`，其值需与服务端环境变量
   `ADMIN_API_KEY` 一致，否则返回 401 `UNAUTHORIZED`。部署环境（配置了 `DB_HOST`）未配置
   `ADMIN_API_KEY` 时写接口返回 500 `INTERNAL_ERROR` 拒绝写入；仅本地内存联调可匿名写入。
   前端不打包密钥，由操作者在页面「写入密钥」输入并保存在 sessionStorage，写请求时发送该请求头。
@@ -27,6 +27,9 @@
   - `NOT_FOUND`（404，未知路由）
   - `GITHUB_RATE_LIMITED`（429）
   - `GITHUB_API_ERROR`（502）
+  - `SECURITY_EVENT_FAILED`（502，EventBridge 发布业务黑名单事件失败）
+  - `WAF_UNAVAILABLE`（502，WAF 黑名单 IPSet 读取失败）
+  - `METRICS_UNAVAILABLE`（502，CloudWatch/WAF 安全指标读取失败）
   - `INTERNAL_ERROR`（500）
 
 ## 数据模型
@@ -106,6 +109,33 @@
 ### 7. `OPTIONS {任意路径}`
 
 204，返回 CORS 响应头。
+
+### 8. `GET /security/blacklist`
+
+公开只读，返回业务黑名单（IP/CIDR）。成功：200
+
+```json
+{ "source": "waf", "items": [{ "ip": "203.0.113.10/32", "reason": "暴力探测" }] }
+```
+
+- `source` 为 `waf`（生产：读取 WAF IPSet 并过滤 RFC 5737 占位地址 `192.0.2.1/32`）或 `memory`（本地回退）；
+  `memory` 模式项可带 `reason`，`waf` 模式仅返回 `ip`。
+- 读取 WAF 失败返回 502 `WAF_UNAVAILABLE`。
+
+### 9. `POST /security/blacklist`
+
+写接口，需 `X-Admin-Key`（否则 401 `UNAUTHORIZED`）。请求体：
+
+```json
+{ "ip": "203.0.113.10", "action": "block", "reason": "暴力探测" }
+```
+
+- `ip`：IPv4 或 IPv4 CIDR（普通 IP 规范化为 `/32`，掩码范围 1~32，拒绝前导零）；非法返回 400 `VALIDATION_ERROR`。
+- `action`：`block` | `unblock`；`reason` 可选，trim 后最长 200 字符。
+- 成功：202 `{ "accepted": true, "mode": "eventbridge" | "memory", "entry": { "ip": "203.0.113.10/32", "action": "block", "reason": "暴力探测", "requestedAt": "ISO 8601" } }`。
+- `eventbridge` 模式向自定义总线 `yd-profiles-security-bus` 发布 `source=yd.profiles.security`、
+  `detail-type=BusinessBlacklistUpdated` 事件，由消费 Lambda 写入 WAF IPSet；发布失败返回 502 `SECURITY_EVENT_FAILED`。
+- 未配置总线/凭证时使用 `memory` 模式（本地联调与测试）。
 
 ## 外部依赖
 

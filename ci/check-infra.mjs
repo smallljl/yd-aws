@@ -241,6 +241,12 @@ for (const fragment of [
   'DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}',
   'ADMIN_API_KEY: ${{ secrets.PROD_ADMIN_API_KEY }}',
   'aws-actions/setup-sam@v2',
+  'PROD_CANARY_ALLOW_TOKEN',
+  'CANARY_WEBSITE_URL',
+  'ALERT_EMAIL',
+  'CanaryAllowToken=${CANARY_ALLOW_TOKEN}',
+  'CanaryWebsiteUrl=${CANARY_WEBSITE_URL}',
+  'AlertEmail=${ALERT_EMAIL}',
 ]) {
   check(samDeployText.includes(fragment), `deploy-prod-sam.yml 缺少关键片段: ${fragment}`);
 }
@@ -258,9 +264,56 @@ for (const fragment of [
   'NoEcho: true',
   'nodejs22.x',
   'GO_SERVICE_URL',
+  // 安全边界：OWASP 10 托管规则、Canary 巡检加白、EventBridge 业务黑名单
+  'AWSManagedRulesKnownBadInputsRuleSet',
+  'AWSManagedRulesSQLiRuleSet',
+  'AWSManagedRulesLinuxRuleSet',
+  'AWSManagedRulesAdminProtectionRuleSet',
+  'AWSManagedRulesAmazonIpReputationList',
+  'AWSManagedRulesAnonymousIpList',
+  'AllowCanary',
+  'CanaryAllowToken',
+  'x-yd-canary-token',
+  'AWS::Synthetics::Canary',
+  'syn-nodejs-puppeteer-9.1',
+  'CanaryFailureAlarm',
+  'CloudWatchSynthetics',
+  'SuccessPercent',
+  'notBreaching',
+  'BusinessBlacklist',
+  'BusinessBlacklistIpSet',
+  '192.0.2.1/32',
+  'OrStatement',
+  'IPSetForwardedIPConfig',
+  'X-Forwarded-For',
+  'Position: LAST',
+  'SecurityEventBus',
+  'yd-profiles-security-bus',
+  'BusinessBlacklistRule',
+  'BusinessBlacklistUpdated',
+  'yd.profiles.security',
+  'DeadLetterConfig',
+  'BusinessBlacklistDlq',
+  'AWS::Lambda::EventInvokeConfig',
+  'OnFailure',
+  'lambda.amazonaws.com',
+  'blacklist-handler.handler',
+  'SECURITY_EVENT_BUS_NAME',
+  'BUSINESS_BLACKLIST_IP_SET_NAME',
+  'SECURITY_METRICS_MODE',
+  'WAF_WEB_ACL_NAME',
+  'CANARY_NAME',
+  'events:PutEvents',
+  'wafv2:GetIPSet',
+  'wafv2:UpdateIPSet',
+  'cloudwatch:GetMetricStatistics',
 ]) {
   check(samTemplate.includes(fragment), `SAM 模板缺少关键配置: ${fragment}`);
 }
+check(
+  !/Handler: index\.handler\n\s+RuntimeVersion/.test(samTemplate),
+  'SAM Canary 不应在顶层声明 Handler（应由 Code.Handler 声明）',
+);
 const samRunSection = samDeployText.split('run: |').at(-1) ?? '';
 check(!samRunSection.includes('secrets.'), 'deploy-prod-sam.yml 不应在 shell 脚本中直接引用 Secrets');
 check(/stack_name\s*=\s*"yd-github-profiles-prod"/.test(samConfig), 'samconfig 未固定栈名');
@@ -299,8 +352,81 @@ for (const fragment of [
   'S3BucketOrigin.withOriginAccessControl',
   "'/api/*'",
   'BucketDeployment',
+  'AWSManagedRulesKnownBadInputsRuleSet',
+  'AllowCanary',
+  'x-yd-canary-token',
+  'synthetics.Canary',
+  'synthetics.Code.fromInline',
+  'synthetics.Runtime.SYNTHETICS_NODEJS_PUPPETEER_9_1',
+  'CanaryTokenSecret',
+  'CanaryFailureAlarm',
+  'orStatement',
+  'ipSetForwardedIpConfig',
+  'X-Forwarded-For',
+  'BusinessBlacklistUpdated',
+  'yd.profiles.security',
+  'securityEventBus',
+  'configureAsyncInvoke',
+  'SqsDestination',
+  'deadLetterQueue',
+  'blacklist-handler.ts',
+  'wafv2.CfnIPSet',
+  '192.0.2.1/32',
+  'SECURITY_EVENT_BUS_NAME',
+  'BUSINESS_BLACKLIST_IP_SET_NAME',
+  'SECURITY_METRICS_MODE',
+  'WAF_WEB_ACL_NAME',
+  'CANARY_NAME',
+  'cloudwatch:GetMetricStatistics',
 ]) {
   check(cdkPr.includes(fragment), `pr-environment-stack 缺少关键配置: ${fragment}`);
+}
+
+const securityRunbook = read('infra/security-runbook.md');
+const apiContract = read('specs/contracts/api.md');
+for (const fragment of [
+  'AllowCanary',
+  'BusinessBlacklist',
+  'OWASP',
+  'Shield Standard',
+  'Shield Advanced',
+  '一年最低承诺期',
+  'Synthetics Canary',
+  'CanaryAllowToken',
+  'PROD_CANARY_ALLOW_TOKEN',
+  'EventBridge',
+  'yd-profiles-security-bus',
+  'BusinessBlacklistUpdated',
+  'X-Admin-Key',
+  'X-Forwarded-For',
+  '投递失败',
+  '消费失败',
+  'EventInvokeConfig',
+  'DLQ',
+  '浏览器',
+]) {
+  check(securityRunbook.includes(fragment), `安全配置手册缺少关键内容: ${fragment}`);
+}
+for (const fragment of [
+  'infra/security-runbook.md',
+  'EventBridge',
+  'Synthetics Canary',
+  'OWASP 10',
+  'Shield Advanced',
+  'BusinessBlacklist',
+]) {
+  check(architecture.includes(fragment), `架构说明缺少安全架构内容: ${fragment}`);
+}
+for (const fragment of [
+  '/security/blacklist',
+  'X-Admin-Key',
+  'BusinessBlacklistUpdated',
+  'yd-profiles-security-bus',
+  'SECURITY_EVENT_FAILED',
+  'WAF_UNAVAILABLE',
+  'METRICS_UNAVAILABLE',
+]) {
+  check(apiContract.includes(fragment), `共享契约缺少安全接口内容: ${fragment}`);
 }
 
 for (const fragment of [

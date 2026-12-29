@@ -6,6 +6,7 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as destinations from 'aws-cdk-lib/aws-lambda-destinations';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
@@ -349,6 +350,12 @@ export class PrEnvironmentStack extends cdk.Stack {
     const blacklistDlq = new sqs.Queue(this, 'BusinessBlacklistDlq', {
       queueName: `yd-profiles-pr-${prNumber}-blacklist-dlq`,
       retentionPeriod: cdk.Duration.days(14),
+    });
+    blacklistDlq.grantSendMessages(blacklistHandler);
+    blacklistHandler.configureAsyncInvoke({
+      maxEventAge: cdk.Duration.hours(1),
+      retryAttempts: 2,
+      onFailure: new destinations.SqsDestination(blacklistDlq),
     });
     new events.Rule(this, 'BusinessBlacklistRule', {
       ruleName: `yd-profiles-pr-${prNumber}-business-blacklist`,

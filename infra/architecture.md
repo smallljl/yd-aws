@@ -117,3 +117,9 @@ CloudFront (OAC)
 - 安全演练与压测工具：`infra/load-test/load-test.mjs` 提供无第三方依赖的 QPS 压测（并发/时长/延迟分位/状态分布），
   `infra/security-lab/probe.mjs` 提供 WAF/Shield 只读探针（SQLi/XSS/路径穿越/限流突发）与 Canary 加白验证，
   操作手册与低成本 EC2 步骤见 `infra/security-lab/runbook.md`（[操作手册](security-lab/runbook.md)），仅限自有或已授权站点。
+- 边界安全与业务黑名单：WAF WebACL 规则顺序为 `AllowCanary`(0，Synthetics Canary 请求头加白) →
+  `BusinessBlacklist`(1，直连 IP 与 CloudFront `X-Forwarded-For` 最右访客 IP) → OWASP 10 AWS 托管规则组(10~16) →
+  `RateLimitPerIp`(20)；Shield Standard 默认自动启用，Shield Advanced 按需在控制浏览器订阅；Synthetics Canary
+  巡检与 CloudWatch 告警联动 SAM 灰度回滚；业务黑名单由 `POST /security/blacklist` 发布 EventBridge
+  `yd-profiles-security-bus` 事件，经消费 Lambda 更新 WAF IPSet 并配置 SQS DLQ。详见
+  `infra/security-runbook.md`（[安全配置手册](security-runbook.md)）与 [specs/contracts/api.md](../specs/contracts/api.md)。
