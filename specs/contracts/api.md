@@ -137,6 +137,26 @@
   `detail-type=BusinessBlacklistUpdated` 事件，由消费 Lambda 写入 WAF IPSet；发布失败返回 502 `SECURITY_EVENT_FAILED`。
 - 未配置总线/凭证时使用 `memory` 模式（本地联调与测试）。
 
+### 10. `GET /security/overview`
+
+公开只读，返回最近 24 小时安全运营概览。成功：200 `{ "overview": SecurityOverview }`，字段 camelCase：
+
+- `generatedAt`（ISO 8601）、`windowHours`（固定 24）、`source`（`aws` | `demo`）：
+  `SECURITY_METRICS_MODE=aws` 且配置 `WAF_WEB_ACL_NAME`、`CANARY_NAME` 与 AWS 凭证时使用 `aws`，否则返回
+  `demo` 演示数据（前端显示“演示数据”徽标）。
+- `waf`: `webAclName`（展示名）、`allowedRequests`、`blockedRequests`、`blockRate`（0~1）、
+  `topBlockedRules`（`{ "ruleName": string, "blockedRequests": number }[]`，按拦截数降序、最多 5 条且仅含拦截数 >0 的规则）。
+  CloudWatch `AWS/WAFV2` 查询维度：`WebACL=<WAF_METRICS_PREFIX>`（生产 `ydGithubProfilesProdWaf`，PR 环境
+  `ydProfilesPr<n>Waf`）、`Region=<区域>`、`Rule=ALL` 或规则指标名（前缀 + 后缀：`Common`、`KnownBadInputs`、
+  `Sqli`、`Linux`、`AdminProtection`、`IpReputation`、`AnonymousIp`、`Rate`、`Blacklist`），必须与 SAM/CDK
+  WebACL 的 `VisibilityConfig.MetricName` 一致；`WAF_WEB_ACL_NAME` 仅用于展示。
+- `lambda`: `functionName`、`invocations`、`errors`、`errorRate`；`AWS/Lambda` 维度 `FunctionName`，
+  默认取 `METRICS_FUNCTION_NAME` 或 `AWS_LAMBDA_FUNCTION_NAME`。
+- `canary`: `name`、`successPercent`（`CloudWatchSynthetics` `SuccessPercent` 数据点平均值，保留两位小数，
+  无数据为 0）、`status`（`healthy`：≥90；`degraded`：<90；`unknown`：无数据）。
+- `blacklist`: `{ "source": "waf" | "memory", "count": number }`，由业务黑名单列表汇总。
+- CloudWatch 调用失败返回 502 `METRICS_UNAVAILABLE`。
+
 ## 外部依赖
 
 - GitHub API 基础地址默认 `https://api.github.com`，可通过 `GITHUB_API_BASE_URL` 覆盖（测试用）。

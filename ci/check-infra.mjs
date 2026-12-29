@@ -429,14 +429,65 @@ for (const fragment of [
 }
 for (const fragment of [
   '/security/blacklist',
+  '/security/overview',
   'X-Admin-Key',
   'BusinessBlacklistUpdated',
   'yd-profiles-security-bus',
   'SECURITY_EVENT_FAILED',
   'WAF_UNAVAILABLE',
   'METRICS_UNAVAILABLE',
+  'topBlockedRules',
+  'successPercent',
+  'windowHours',
+  'WAF_METRICS_PREFIX',
 ]) {
   check(apiContract.includes(fragment), `共享契约缺少安全接口内容: ${fragment}`);
+}
+
+const securityMetricsSource = read('apps/server/src/security/metrics.ts');
+for (const fragment of [
+  'AwsSecurityMetricsProvider',
+  'DemoSecurityMetricsProvider',
+  'GetMetricStatistics',
+  'AWS/WAFV2',
+  'CloudWatchSynthetics',
+  'METRICS_UNAVAILABLE',
+  'WAF_RULE_METRIC_SUFFIXES',
+  'metricsPrefix',
+]) {
+  check(securityMetricsSource.includes(fragment), `安全指标提供者缺少关键实现: ${fragment}`);
+}
+const securityDashboardSource = read('apps/app-view/src/components/security-dashboard.tsx');
+for (const fragment of [
+  'SecurityDashboard',
+  '演示数据',
+  '等待 WAF 生效',
+  'waitForBlacklistSettled',
+  'updateBlacklist',
+  'topBlockedRules',
+  'successPercent',
+]) {
+  check(securityDashboardSource.includes(fragment), `安全运营看板缺少关键实现: ${fragment}`);
+}
+check(
+  read('apps/app-view/src/app/security/page.tsx').includes('SecurityDashboard'),
+  '安全看板路由页未挂载 SecurityDashboard',
+);
+const appViewCheckSource = read('apps/app-view/scripts/check.mjs');
+for (const fragment of ['security', 'index.html', '安全运营看板']) {
+  check(appViewCheckSource.includes(fragment), `app-view 检查脚本缺少安全看板产物校验: ${fragment}`);
+}
+for (const fragment of [
+  '/security',
+  'SecurityDashboard',
+  'GetMetricStatistics',
+  'CloudWatch',
+  'WAF_METRICS_PREFIX',
+  '演示数据',
+  'METRICS_UNAVAILABLE',
+  'CloudFront Function',
+]) {
+  check(architecture.includes(fragment), `架构说明缺少安全可视化内容: ${fragment}`);
 }
 
 for (const fragment of [

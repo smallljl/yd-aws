@@ -50,8 +50,8 @@
 
 | 模块 | 目录 | 部署位置 | 说明 |
 | --- | --- | --- | --- |
-| `app-view` | `apps/app-view` | S3 + CloudFront | Next.js 静态导出，搜索预览、添加、筛选、编辑、删除；生产默认 `/api` 同源请求 Lambda |
-| `app → server` | `apps/server` | Lambda + API Gateway HTTP API | REST 接口、GitHub 客户端；配置 `GO_SERVICE_URL` 时经内部 ALB 调用 Go 数据服务，保留 `DB_HOST` 回退 |
+| `app-view` | `apps/app-view` | S3 + CloudFront | Next.js 静态导出，人员搜索/添加/筛选/编辑/删除与 `/security` 安全运营看板；生产默认 `/api` 同源请求 Lambda；CloudFront Function 将目录路径重写为 `index.html` |
+| `app → server` | `apps/server` | Lambda + API Gateway HTTP API | REST 接口（含 `/security/overview`、`/security/blacklist`）、GitHub 客户端；配置 `GO_SERVICE_URL` 时经内部 ALB 调用 Go 数据服务，保留 `DB_HOST` 回退 |
 | `go-service` | `apps/go-service` | ECS Fargate + 内部 ALB + CloudMap | Go HTTP 数据服务，读写 Aurora `profiles`，镜像来自 ECR |
 | 数据库 | `apps/server/db/schema.sql` | Aurora Serverless v2 PostgreSQL 16 | `profiles` 表，通过跳板机初始化；单 PR 环境由 Go 服务 `AUTO_MIGRATE=true` 自动建表 |
 | Android 客户端 | `apps/android` | 用户设备（APK 由 CI 构建） | Compose 列表/详情，只读展示已入库人员 |
@@ -123,3 +123,11 @@ CloudFront (OAC)
   巡检与 CloudWatch 告警联动 SAM 灰度回滚；业务黑名单由 `POST /security/blacklist` 发布 EventBridge
   `yd-profiles-security-bus` 事件，经消费 Lambda 更新 WAF IPSet 并配置 SQS DLQ。详见
   `infra/security-runbook.md`（[安全配置手册](security-runbook.md)）与 [specs/contracts/api.md](../specs/contracts/api.md)。
+- 安全数据可视化（`/security`）：前端 `SecurityDashboard` 加载 `GET /security/overview` 与 `GET /security/blacklist`，
+  展示 WAF 允许/拦截/拦截率、规则拦截排行、Lambda 调用与错误、Canary 成功率与业务黑名单；黑名单表单经
+  `POST /security/blacklist` 提交，eventbridge 模式轮询等待目标 IP 生效后刷新概览。服务端 `SECURITY_METRICS_MODE=aws`
+  且 WAF/Canary/凭证齐全时使用 `AwsSecurityMetricsProvider`，经 SigV4 调用 CloudWatch `GetMetricStatistics`
+  查询 `AWS/WAFV2`（WebACL 与规则维度按 `WAF_METRICS_PREFIX` 对应 SAM/CDK 的 `VisibilityConfig.MetricName`）、
+  `AWS/Lambda` 与 `CloudWatchSynthetics` 指标；否则使用 `DemoSecurityMetricsProvider` 返回 `source=demo` 的演示数据，
+  看板显示“演示数据”徽标；CloudWatch 调用失败返回 502 `METRICS_UNAVAILABLE`。CloudFront Function 负责把
+  `/security/` 等静态导出子路径重写到对应 `index.html`。
