@@ -114,3 +114,6 @@ CloudFront (OAC)
 - AWS 资源的创建与修改默认通过控制浏览器进行可视化点击操作完成（不使用 AWS CLI 或控制台命令），见
   [aws-console-runbook.md](aws-console-runbook.md)；CDK/SAM/CodeBuild 为经版本控制的代码化部署路径，
   既有生产手工资源仍可通过 `GO_SERVICE_URL` 留空回退 `DB_HOST` 兼容。
+- 安全演练与压测工具：`infra/load-test/load-test.mjs` 提供无第三方依赖的 QPS 压测（并发/时长/延迟分位/状态分布），
+  `infra/security-lab/probe.mjs` 提供 WAF/Shield 只读探针（SQLi/XSS/路径穿越/限流突发）与 Canary 加白验证，
+  操作手册与低成本 EC2 步骤见 `infra/security-lab/runbook.md`（[操作手册](security-lab/runbook.md)），仅限自有或已授权站点。

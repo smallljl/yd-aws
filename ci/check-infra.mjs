@@ -336,6 +336,43 @@ for (const fragment of [
 check(!/(?:aws_access_key_id|aws_secret_access_key)\s*[:=]\s*[A-Za-z0-9/+=]{16,}/i.test(prEnvText), 'pr-env.yml 疑似包含明文凭据');
 check(!/(?:aws_access_key_id|aws_secret_access_key)\s*[:=]\s*[A-Za-z0-9/+=]{16,}/i.test(samDeployText), 'deploy-prod-sam.yml 疑似包含明文凭据');
 
+// 安全压测与 WAF/Shield 演练工具（自有/授权站点）关键约束
+const loadTestScript = read('infra/load-test/load-test.mjs');
+const securityProbeScript = read('infra/security-lab/probe.mjs');
+const securityLabRunbook = read('infra/security-lab/runbook.md');
+for (const fragment of ['runLoadTest', '--concurrency', '--duration', '--json', 'qps', 'p95', 'keepAlive']) {
+  check(loadTestScript.includes(fragment), `压测脚本缺少关键能力: ${fragment}`);
+}
+for (const fragment of [
+  'runProbe',
+  'x-yd-canary-token',
+  'sqli',
+  'xss',
+  'traversal',
+  '--burst',
+  'canaryAllowlisted',
+]) {
+  check(securityProbeScript.includes(fragment), `演练探针缺少关键能力: ${fragment}`);
+}
+for (const fragment of [
+  'EC2',
+  'QPS',
+  'Kali',
+  'Shield',
+  'Shield Advanced',
+  'OWASP',
+  'Canary',
+  'x-yd-canary-token',
+  '终止实例',
+  '未授权',
+  '浏览器',
+]) {
+  check(securityLabRunbook.includes(fragment), `安全演练手册缺少关键内容: ${fragment}`);
+}
+for (const fragment of ['infra/load-test/load-test.mjs', 'infra/security-lab/probe.mjs', 'infra/security-lab/runbook.md']) {
+  check(architecture.includes(fragment), `架构说明缺少安全演练工具引用: ${fragment}`);
+}
+
 function statExists(relPath) {
   try {
     return statSync(join(root, relPath)).isFile();

@@ -1,4 +1,4 @@
-// 全量检查入口：依次运行 go-service / server / app-view / infra/cdk / android 组合检查与基础设施校验。
+// 全量检查入口：依次运行 go-service / server / app-view / infra/cdk / security-lab / android 组合检查与基础设施校验。
 // 用法：node ci/check-all.mjs [--skip-android]
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -34,6 +34,7 @@ run('go-service check', ['apps/go-service/scripts/check.mjs']);
 run('server check', ['apps/server/scripts/check.mjs']);
 run('app-view check', ['apps/app-view/scripts/check.mjs']);
 run('cdk check', ['infra/cdk/scripts/check.mjs']);
+run('security-lab check', ['infra/security-lab/scripts/check.mjs']);
 if (skipAndroid) {
   console.warn(
     '[check-all] 已跳过 Android 构建（--skip-android）：本次未覆盖 Android 单元测试与 assembleDebug，交付时需说明。',
@@ -43,5 +44,5 @@ if (skipAndroid) {
 }
 run('infra check', ['ci/check-infra.mjs']);
 console.log(skipAndroid
-  ? '\n[check-all] 部分检查通过（go-service、server、app-view、cdk、infra），未覆盖 Android'
+  ? '\n[check-all] 部分检查通过（go-service、server、app-view、cdk、security-lab、infra），未覆盖 Android'
   : '\n[check-all] 全部检查通过');
