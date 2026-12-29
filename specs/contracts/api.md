@@ -135,6 +135,9 @@
 - 成功：202 `{ "accepted": true, "mode": "eventbridge" | "memory", "entry": { "ip": "203.0.113.10/32", "action": "block", "reason": "暴力探测", "requestedAt": "ISO 8601" } }`。
 - `eventbridge` 模式向自定义总线 `yd-profiles-security-bus` 发布 `source=yd.profiles.security`、
   `detail-type=BusinessBlacklistUpdated` 事件，由消费 Lambda 写入 WAF IPSet；发布失败返回 502 `SECURITY_EVENT_FAILED`。
+  事件 detail 在 entry 字段外携带 `eventId`（每次提交唯一），消费端以 `requestedAt` 版本与 `eventId` 做 DynamoDB 条件更新：
+  更旧版本或等版本但不同 `eventId` 的事件返回未处理 `STALE_EVENT`，仅同 `eventId` 重试幂等；写入 WAF 后校验最新版本并收敛，
+  避免并发/乱序旧事件覆盖新操作。
 - 未配置总线/凭证时使用 `memory` 模式（本地联调与测试）。
 
 ### 10. `GET /security/overview`

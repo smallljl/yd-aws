@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { signAwsRequest, type AwsCredentials } from '../aws/sigv4.ts';
 import { ApiError, type Logger } from '../types.ts';
 import type { WafIpSetClient } from './waf-client.ts';
@@ -130,7 +131,7 @@ async function publishEventBridgeEntry(
       {
         Source: 'yd.profiles.security',
         DetailType: 'BusinessBlacklistUpdated',
-        Detail: JSON.stringify(entry),
+        Detail: JSON.stringify({ ...entry, eventId: randomUUID() }),
         EventBusName: options.eventBusName,
       },
     ],

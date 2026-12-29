@@ -92,6 +92,7 @@ describe('业务黑名单校验与服务', () => {
     const detail = JSON.parse(body.Entries[0]?.Detail ?? '{}') as Record<string, string>;
     assert.equal(detail['ip'], '198.51.100.7/32');
     assert.equal(detail['action'], 'block');
+    assert.match(detail['eventId'] ?? '', /^[0-9a-f-]{36}$/);
 
     const failing = createBlacklistService({
       region: 'ap-southeast-2',

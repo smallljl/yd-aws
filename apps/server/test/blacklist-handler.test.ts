@@ -5,7 +5,10 @@ import {
   BLACKLIST_IP_SET_PLACEHOLDER,
   createBlacklistService,
 } from '../src/security/blacklist.ts';
-import { createDynamoBlacklistStateStore } from '../src/security/blacklist-state.ts';
+import {
+  createDynamoBlacklistStateStore,
+  type BlacklistStateRecord,
+} from '../src/security/blacklist-state.ts';
 import {
   createWafIpSetClient,
   WafApiError,
@@ -103,21 +106,39 @@ describe('EventBridge 业务黑名单消费处理器', () => {
     );
   });
 
-  test('乱序旧事件被拒绝且不覆盖 WAF，新版本与同版本重试照常处理', async () => {
+  test('旧版本与等版本不同事件被拒绝，同 eventId 重试幂等', async () => {
     const { waf, calls } = fakeWaf();
-    const claims: Array<{ ip: string; requestedAt: string }> = [];
+    const records = new Map<string, BlacklistStateRecord>();
     const stateStore = {
-      async claim(ip: string, requestedAt: string) {
-        claims.push({ ip, requestedAt });
-        return requestedAt >= '2026-03-01T10:00:00.000Z';
+      async claim(record: BlacklistStateRecord) {
+        const current = records.get(record.ip);
+        if (
+          current &&
+          (record.version < current.version ||
+            (record.version === current.version && record.eventId !== current.eventId))
+        ) {
+          return false;
+        }
+        records.set(record.ip, record);
+        return true;
+      },
+      async getLatest(ip: string) {
+        return records.get(ip) ?? null;
       },
     };
+    records.set('203.0.113.5/32', {
+      ip: '203.0.113.5/32',
+      version: '2026-03-01T10:00:00.000Z',
+      eventId: 'event-new',
+      action: 'block',
+    });
     const stale = await handleBlacklistEvent(
       {
         detail: {
           ip: '203.0.113.5',
           action: 'unblock',
           requestedAt: '2026-03-01T09:59:59.000Z',
+          eventId: 'event-old',
         },
       },
       { waf, stateStore },
@@ -128,65 +149,185 @@ describe('EventBridge 业务黑名单消费处理器', () => {
       action: 'unblock',
       reason: 'STALE_EVENT',
     });
+    const sameVersionOtherEvent = await handleBlacklistEvent(
+      {
+        detail: {
+          ip: '203.0.113.5',
+          action: 'unblock',
+          requestedAt: '2026-03-01T10:00:00.000Z',
+          eventId: 'event-other',
+        },
+      },
+      { waf, stateStore },
+    );
+    assert.equal(sameVersionOtherEvent.reason, 'STALE_EVENT');
     assert.equal(calls.length, 0);
 
-    const latest = await handleBlacklistEvent(
+    const retry = await handleBlacklistEvent(
       {
         detail: {
           ip: '203.0.113.5',
           action: 'block',
           requestedAt: '2026-03-01T10:00:00Z',
+          eventId: 'event-new',
         },
       },
       { waf, stateStore },
     );
-    assert.equal(latest.processed, true);
+    assert.equal(retry.processed, true);
     assert.equal(calls.length, 1);
-    assert.deepEqual(claims[1], {
-      ip: '203.0.113.5/32',
-      requestedAt: '2026-03-01T10:00:00.000Z',
-    });
 
     await assert.rejects(
       handleBlacklistEvent(
-        { detail: { ip: '203.0.113.5', action: 'block' } },
+        { detail: { ip: '203.0.113.5', action: 'block', requestedAt: '2026-03-01T10:00:00Z' } },
         { waf, stateStore },
       ),
       (error: unknown) => error instanceof ApiError && error.code === 'VALIDATION_ERROR',
     );
   });
 
-  test('DynamoDB 版本存储按条件表达式更新并识别条件失败', async () => {
-    const requests: Array<Record<string, unknown>> = [];
-    let mode: 'ok' | 'stale' | 'error' = 'ok';
+  test('交错执行时延迟旧事件会按持久化最新状态收敛，不撤销新操作', async () => {
+    const records = new Map<string, BlacklistStateRecord>();
+    const stateStore = {
+      async claim(record: BlacklistStateRecord) {
+        const current = records.get(record.ip);
+        if (
+          current &&
+          (record.version < current.version ||
+            (record.version === current.version && record.eventId !== current.eventId))
+        ) {
+          return false;
+        }
+        records.set(record.ip, record);
+        return true;
+      },
+      async getLatest(ip: string) {
+        return records.get(ip) ?? null;
+      },
+    };
+    let addresses = new Set<string>([BLACKLIST_IP_SET_PLACEHOLDER]);
+    let releaseOldPut: (() => void) | undefined;
+    const oldPutGate = new Promise<void>((resolve) => {
+      releaseOldPut = resolve;
+    });
+    const writes: string[][] = [];
+    const waf: WafIpSetClient = {
+      async getAddresses() {
+        return { addresses: [...addresses], lockToken: 'lock' };
+      },
+      async putAddresses(next, _lockToken) {
+        const writeIndex = writes.length;
+        writes.push(next);
+        if (writeIndex === 0) await oldPutGate;
+        addresses = new Set(next);
+      },
+    };
+
+    const oldEvent = handleBlacklistEvent(
+      {
+        detail: {
+          ip: '203.0.113.5',
+          action: 'unblock',
+          requestedAt: '2026-03-01T10:00:00.000Z',
+          eventId: 'event-old',
+        },
+      },
+      { waf, stateStore },
+    );
+    while (writes.length === 0) await new Promise((resolve) => setImmediate(resolve));
+
+    const newEvent = await handleBlacklistEvent(
+      {
+        detail: {
+          ip: '203.0.113.5',
+          action: 'block',
+          requestedAt: '2026-03-01T10:00:01.000Z',
+          eventId: 'event-new',
+        },
+      },
+      { waf, stateStore },
+    );
+    assert.equal(newEvent.processed, true);
+    assert.ok(addresses.has('203.0.113.5/32'));
+
+    releaseOldPut?.();
+    const oldResult = await oldEvent;
+    assert.equal(oldResult.processed, true);
+    assert.ok(writes.length >= 3);
+    assert.ok(addresses.has('203.0.113.5/32'));
+    assert.equal(oldResult.action, 'block');
+  });
+
+  test('DynamoDB 版本存储条件写入、等版本事件Id判断与读取', async () => {
+    const requests: Array<{ target: string; body: Record<string, unknown> }> = [];
+    let mode: 'ok' | 'stale' | 'error' | 'get' = 'ok';
     const store = createDynamoBlacklistStateStore({
       tableName: 'yd-blacklist-state',
       region: 'ap-southeast-2',
       credentials,
       fetchImpl: (async (_input: string | URL | Request, init?: RequestInit) => {
         const headers = (init?.headers ?? {}) as Record<string, string>;
-        assert.equal(headers['x-amz-target'], 'DynamoDB_20120810.UpdateItem');
-        requests.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        const target = headers['x-amz-target'] ?? '';
+        requests.push({
+          target,
+          body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+        });
+        if (target.endsWith('GetItem')) {
+          if (mode === 'error') return new Response('{}', { status: 500 });
+          return new Response(
+            mode === 'get'
+              ? JSON.stringify({
+                  Item: {
+                    version: { S: '2026-03-01T10:00:00.000Z' },
+                    eventId: { S: 'event-a' },
+                    action: { S: 'block' },
+                  },
+                })
+              : '{}',
+            { status: 200 },
+          );
+        }
         if (mode === 'ok') return new Response('{}', { status: 200 });
         if (mode === 'stale') {
           return new Response(
-            JSON.stringify({ __type: 'com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException' }),
+            JSON.stringify({
+              __type: 'com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException',
+            }),
             { status: 400 },
           );
         }
         return new Response(JSON.stringify({ __type: 'InternalServerError' }), { status: 500 });
       }) as typeof fetch,
     });
+    const record = {
+      ip: '203.0.113.5/32',
+      version: '2026-03-01T10:00:00.000Z',
+      eventId: 'event-a',
+      action: 'block' as const,
+    };
 
-    assert.equal(await store.claim('203.0.113.5/32', '2026-03-01T10:00:00.000Z'), true);
-    assert.deepEqual(requests[0]?.['Key'], { ip: { S: '203.0.113.5/32' } });
-    assert.match(String(requests[0]?.['ConditionExpression']), /attribute_not_exists\(version\)/);
-    assert.match(String(requests[0]?.['ConditionExpression']), /version <= :version/);
+    assert.equal(await store.claim(record), true);
+    assert.equal(requests[0]?.target, 'DynamoDB_20120810.UpdateItem');
+    assert.deepEqual(requests[0]?.body['Key'], { ip: { S: '203.0.113.5/32' } });
+    const condition = String(requests[0]?.body['ConditionExpression']);
+    assert.match(condition, /attribute_not_exists\(version\)/);
+    assert.match(condition, /version = :version AND eventId = :eventId/);
+    const values = requests[0]?.body['ExpressionAttributeValues'] as Record<string, { S: string }>;
+    assert.equal(values[':eventId']?.S, 'event-a');
+    assert.equal(values[':action']?.S, 'block');
 
     mode = 'stale';
-    assert.equal(await store.claim('203.0.113.5/32', '2026-03-01T09:00:00.000Z'), false);
+    assert.equal(await store.claim({ ...record, eventId: 'event-b', action: 'unblock' }), false);
     mode = 'error';
-    await assert.rejects(store.claim('203.0.113.5/32', '2026-03-01T11:00:00.000Z'), /HTTP 500/);
+    await assert.rejects(
+      store.claim({ ...record, version: '2026-03-01T11:00:00.000Z' }),
+      /HTTP 500/,
+    );
+
+    mode = 'get';
+    assert.deepEqual(await store.getLatest('203.0.113.5/32'), record);
+    mode = 'ok';
+    assert.equal(await store.getLatest('203.0.113.5/32'), null);
   });
 
   test('Lambda handler 对不可重试校验错误返回未处理，对 AWS 错误重新抛出', async () => {
