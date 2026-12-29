@@ -8,9 +8,11 @@ import type {
   ProfilesResponse,
 } from './types';
 
-/** 构建时注入的 API 基地址；本地开发默认连接 local-server（3000 端口）。 */
+const configuredBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+
+/** 构建时注入的 API 基地址；生产默认同源 `/api`（CloudFront 转发 Lambda），本地开发连接 local-server（3000 端口）。 */
 export const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3000'
+  configuredBaseUrl || (process.env.NODE_ENV === 'production' ? '/api' : 'http://localhost:3000')
 ).replace(/\/+$/, '');
 
 /** 写入密钥：仅在用户输入后保存于内存，通过 X-Admin-Key 请求头发送，不打包进构建产物。 */

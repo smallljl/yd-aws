@@ -57,7 +57,10 @@ for (const keyword of [
 ]) {
   check(runbook.includes(keyword), `部署手册缺少关键内容: ${keyword}`);
 }
-for (const keyword of ['yd-public-a', 'yd-app-a', 'yd-app-b', 'yd-db-a', 'yd-db-b', 'NAT Gateway', 'Aurora']) {
+for (const keyword of [
+  'yd-public-a', 'yd-app-a', 'yd-app-b', 'yd-db-a', 'yd-db-b', 'NAT Gateway', 'Aurora',
+  'go-service', 'ECS Fargate', 'ALB', 'CloudMap', 'WAF', 'SAM', 'CDK', 'CodeBuild', 'Canary',
+]) {
   check(architecture.includes(keyword), `架构说明缺少关键内容: ${keyword}`);
 }
 // 部署手册必须包含 Lambda 入口与环境变量配置说明，防止回归
@@ -94,8 +97,17 @@ check(/branches:\s*\[main\]/.test(ciText), 'ci.yml 缺少 main 分支触发');
 const appCommands = ['npm ci', 'npm run typecheck', 'npm test', 'npm run build'];
 const requiredJobs = {
   workflow: ['npm ci', 'npm run check', 'npm test', 'node ci/check-infra.mjs', 'node ci/check-audit.mjs'],
+  'go-service': ['node scripts/check.mjs'],
   server: appCommands,
   'app-view': appCommands,
+  cdk: [
+    'npm ci --prefix apps/server',
+    'npm ci --prefix apps/app-view',
+    'npm --prefix apps/app-view run build',
+    'npm ci --prefix infra/cdk',
+    'node infra/cdk/scripts/check.mjs',
+  ],
+  docker: ['docker build -t yd-go-service:ci apps/go-service'],
   android: ['gradle testDebugUnitTest assembleDebug --console=plain --no-daemon'],
 };
 const jobs = ciText.split(/^jobs:\s*$/m)[1]?.split(/\r?\n/) ?? [];
@@ -108,7 +120,7 @@ for (const [name, commands] of Object.entries(requiredJobs)) {
     if (/^ {0,2}\S/.test(line)) break;
     lines.push(line.trim());
   }
-  if (name !== 'workflow') {
+  if (!['workflow', 'cdk', 'docker'].includes(name)) {
     check(lines.includes('working-directory: apps/' + name), 'ci.yml 工作目录不匹配 ' + name);
   }
   for (const command of commands) {
@@ -118,6 +130,7 @@ for (const [name, commands] of Object.entries(requiredJobs)) {
 for (const action of [
   'actions/checkout@v4',
   'actions/setup-node@v4',
+  'actions/setup-go@v5',
   'actions/setup-java@v4',
   'android-actions/setup-android@v3',
   'gradle/actions/setup-gradle@v4',
@@ -156,6 +169,7 @@ for (const fragment of [
   'aws lambda wait function-updated',
   'zip -j lambda.zip handler.mjs',
   'NEXT_PUBLIC_API_BASE_URL',
+  "secrets.API_BASE_URL || '/api'",
 ]) {
   check(deployText.includes(fragment), `deploy-aws.yml 缺少关键命令片段: ${fragment}`);
 }
@@ -169,9 +183,146 @@ for (const relPath of [
   'apps/server/scripts/build.mjs',
   'apps/server/db/schema.sql',
   'apps/app-view/next.config.mjs',
+  'apps/go-service/go.mod',
+  'apps/go-service/Dockerfile',
+  'apps/go-service/scripts/check.mjs',
+  'infra/cdk/package-lock.json',
+  'infra/cdk/scripts/check.mjs',
+  'infra/cdk/buildspec/pr-env.yml',
+  'infra/sam/template.yaml',
+  'infra/sam/samconfig.toml',
 ]) {
   check(statExists(relPath), `工作流引用文件不存在: ${relPath}`);
 }
+
+// 平台化新增：PR 环境工作流、SAM 生产灰度、CDK 与 Go 服务关键约束
+const prEnvText = read('.github/workflows/pr-env.yml');
+const samDeployText = read('.github/workflows/deploy-prod-sam.yml');
+const samTemplate = read('infra/sam/template.yaml');
+const samConfig = read('infra/sam/samconfig.toml');
+const cdkShared = read('infra/cdk/lib/shared-stack.ts');
+const cdkPr = read('infra/cdk/lib/pr-environment-stack.ts');
+const prBuildspec = read('infra/cdk/buildspec/pr-env.yml');
+const goDockerfile = read('apps/go-service/Dockerfile');
+
+for (const [name, text] of [
+  ['pr-env.yml', prEnvText],
+  ['deploy-prod-sam.yml', samDeployText],
+]) {
+  check(text.length > 0, `${name} 为空`);
+  check(!/\t/.test(text), `${name} 不能使用 Tab 缩进`);
+  check(!/^diff --git /m.test(text), `${name} 内容异常`);
+}
+
+for (const fragment of [
+  'pull_request:',
+  'opened, synchronize, reopened, closed',
+  'aws codebuild start-build',
+  '--project-name yd-profiles-pr-env',
+  'name=PR_NUMBER',
+  'name=ACTION',
+  'name=IMAGE_TAG',
+  'batch-get-builds',
+  'SUCCEEDED',
+  'secrets.AWS_ROLE_TO_ASSUME',
+]) {
+  check(prEnvText.includes(fragment), `pr-env.yml 缺少关键片段: ${fragment}`);
+}
+
+for (const fragment of [
+  'workflow_dispatch:',
+  'branches:',
+  'sam deploy',
+  '--template-file infra/sam/template.yaml',
+  '--config-file samconfig.toml',
+  '--no-confirm-changeset',
+  '--no-fail-on-empty-changeset',
+  'secrets.AWS_ROLE_TO_ASSUME',
+  'DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}',
+  'ADMIN_API_KEY: ${{ secrets.PROD_ADMIN_API_KEY }}',
+  'aws-actions/setup-sam@v2',
+]) {
+  check(samDeployText.includes(fragment), `deploy-prod-sam.yml 缺少关键片段: ${fragment}`);
+}
+
+for (const fragment of [
+  'AWS::Serverless::Function',
+  'AutoPublishAlias: live',
+  'Canary10Percent5Minutes',
+  'AWS::Serverless::Api',
+  'Type: Api',
+  'AWS::WAFv2::WebACL',
+  'AWS::WAFv2::WebACLAssociation',
+  '/restapis/${ProfilesRestApi}/stages/${StageName}',
+  'NoEcho: true',
+  'nodejs22.x',
+  'GO_SERVICE_URL',
+]) {
+  check(samTemplate.includes(fragment), `SAM 模板缺少关键配置: ${fragment}`);
+}
+check(!/DbPassword="\$\{\{\s*secrets\./.test(samDeployText), 'deploy-prod-sam.yml 不应将 Secrets 直接插入 shell 字符串');
+check(/stack_name\s*=\s*"yd-github-profiles-prod"/.test(samConfig), 'samconfig 未固定栈名');
+check(/region\s*=\s*"ap-southeast-2"/.test(samConfig), 'samconfig 未固定 ap-southeast-2');
+check(/capabilities\s*=/.test(samConfig), 'samconfig 缺少 capabilities');
+
+for (const fragment of [
+  'AWS::ECR::Repository',
+  'ecs.Cluster',
+  'PrivateDnsNamespace',
+  'codebuild.Project',
+  'yd-profiles-pr-env',
+  'privileged: true',
+  'infra/cdk/buildspec/pr-env.yml',
+]) {
+  // shared-stack 使用 CDK 构造而非 Cfn 资源名，兼容两种写法
+  const cdkSharedCompat = fragment === 'AWS::ECR::Repository' ? 'new ecr.Repository' : fragment;
+  check(cdkShared.includes(cdkSharedCompat), `shared-stack 缺少关键配置: ${fragment}`);
+}
+
+for (const fragment of [
+  'rds.DatabaseCluster',
+  'serverlessV2MinCapacity',
+  'ecs.FargateService',
+  'cloudMapOptions',
+  'elbv2.ApplicationLoadBalancer',
+  'elbv2.ApplicationTargetGroup',
+  'nodejs.NodejsFunction',
+  'GO_SERVICE_URL',
+  'wafv2.CfnWebACL',
+  'AWSManagedRulesCommonRuleSet',
+  'wafv2.CfnWebACLAssociation',
+  'cloudfront.Distribution',
+  'S3BucketOrigin.withOriginAccessControl',
+  "'/api/*'",
+  'BucketDeployment',
+]) {
+  check(cdkPr.includes(fragment), `pr-environment-stack 缺少关键配置: ${fragment}`);
+}
+
+for (const fragment of [
+  'nodejs: 22',
+  'golang: 1.23',
+  'node apps/go-service/scripts/check.mjs',
+  'node apps/server/scripts/check.mjs',
+  'node apps/app-view/scripts/check.mjs',
+  'node ci/check-infra.mjs',
+  'aws ecr get-login-password',
+  'docker build',
+  'docker push',
+  'NEXT_PUBLIC_API_BASE_URL=/api',
+  'cdk deploy YdProfilesShared',
+  'cdk deploy "YdProfilesPr${PR_NUMBER}"',
+  'cdk destroy "YdProfilesPr${PR_NUMBER}"',
+]) {
+  check(prBuildspec.includes(fragment), `pr-env buildspec 缺少关键步骤: ${fragment}`);
+}
+
+for (const fragment of ['FROM golang:', 'AS builder', 'gcr.io/distroless/static-debian12:nonroot', 'EXPOSE 8080', 'USER nonroot:nonroot']) {
+  check(goDockerfile.includes(fragment), `Go Dockerfile 缺少关键配置: ${fragment}`);
+}
+
+check(!/(?:aws_access_key_id|aws_secret_access_key)\s*[:=]\s*[A-Za-z0-9/+=]{16,}/i.test(prEnvText), 'pr-env.yml 疑似包含明文凭据');
+check(!/(?:aws_access_key_id|aws_secret_access_key)\s*[:=]\s*[A-Za-z0-9/+=]{16,}/i.test(samDeployText), 'deploy-prod-sam.yml 疑似包含明文凭据');
 
 function statExists(relPath) {
   try {

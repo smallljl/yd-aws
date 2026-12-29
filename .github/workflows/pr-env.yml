@@ -1,0 +1,61 @@
+name: PR Environment
+
+# 一个 PR 一个独立环境：PR 打开/更新时经 CodeBuild 部署，PR 关闭时销毁。
+# 部署内容覆盖前端（S3+CloudFront）→ Lambda+WAF → ALB/CloudMap/Fargate Go → Aurora。
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: pr-env-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  pr-environment:
+    name: CodeBuild PR environment
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ap-southeast-2
+
+      - name: Start CodeBuild and wait
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action == 'closed' && 'destroy' || 'deploy' }}
+          IMAGE_TAG: pr-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          BUILD_ID=$(aws codebuild start-build \
+            --project-name yd-profiles-pr-env \
+            --source-version "$COMMIT_SHA" \
+            --environment-variables-override \
+              name=ACTION,value="$ACTION",type=PLAINTEXT \
+              name=PR_NUMBER,value="$PR_NUMBER",type=PLAINTEXT \
+              name=IMAGE_TAG,value="$IMAGE_TAG",type=PLAINTEXT \
+            --query 'build.id' --output text)
+          echo "CodeBuild build: $BUILD_ID"
+          while true; do
+            STATUS=$(aws codebuild batch-get-builds --ids "$BUILD_ID" \
+              --query 'builds[0].buildStatus' --output text)
+            case "$STATUS" in
+              SUCCEEDED)
+                echo "CodeBuild succeeded: $BUILD_ID"
+                exit 0
+                ;;
+              FAILED|FAULT|STOPPED|TIMED_OUT)
+                echo "CodeBuild failed: $STATUS ($BUILD_ID)"
+                exit 1
+                ;;
+            esac
+            sleep 15
+          done

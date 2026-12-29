@@ -5,7 +5,7 @@
 ## 通用约定
 
 - 传输：HTTPS JSON，UTF-8，请求与响应 `Content-Type: application/json`（204 除外）。
-- 部署入口：CloudFront 前端同源 `/api/*` 行为转发到 API Gateway HTTP API（`$default` stage）→ Lambda；
+- 部署入口：CloudFront 前端同源 `/api/*` 行为转发到 API Gateway（HTTP API 或带区域 WAF 的 REST API 阶段）→ Lambda；
   Lambda 同时兼容无前缀路径（`/profiles`）与 `/api` 前缀路径（`/api/profiles`）。前端生产构建默认
   `NEXT_PUBLIC_API_BASE_URL=/api`，本地开发默认 `http://localhost:3000`。
 - 内部 Go 数据服务（`apps/go-service`，由 Lambda 通过 `GO_SERVICE_URL` 访问）：使用相同资源路径与

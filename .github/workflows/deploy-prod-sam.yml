@@ -1,0 +1,76 @@
+name: Deploy Prod Canary (SAM)
+
+# 生产上线使用 SAM AutoPublishAlias + Canary10Percent5Minutes 灰度发布。
+# 敏感参数通过 GitHub Secrets 注入，不在仓库中保存明文。
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/server/**'
+      - 'infra/sam/**'
+      - '.github/workflows/deploy-prod-sam.yml'
+
+concurrency:
+  group: deploy-prod-sam
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: SAM deploy (Canary 10% / 5min)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/server/package-lock.json
+
+      - name: Build Lambda bundle
+        run: |
+          npm ci --prefix apps/server
+          npm --prefix apps/server run build
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ap-southeast-2
+
+      - name: Setup SAM CLI
+        uses: aws-actions/setup-sam@v2
+
+      - name: SAM deploy
+        env:
+          # Secrets 先绑定到环境变量，避免特殊字符被 shell 二次解释。
+          VPC_SUBNET_IDS: ${{ secrets.PROD_LAMBDA_SUBNET_IDS }}
+          LAMBDA_SECURITY_GROUP_ID: ${{ secrets.PROD_LAMBDA_SECURITY_GROUP_ID }}
+          DATABASE_HOST: ${{ secrets.PROD_DB_HOST }}
+          GO_SERVICE_URL: ${{ secrets.PROD_GO_SERVICE_URL }}
+          DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          ADMIN_API_KEY: ${{ secrets.PROD_ADMIN_API_KEY }}
+          CORS_ORIGIN: ${{ vars.CORS_ORIGIN || '*' }}
+        run: |
+          # --config-file 相对模板目录解析，指向 infra/sam/samconfig.toml。
+          sam deploy \
+            --template-file infra/sam/template.yaml \
+            --config-file samconfig.toml \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              "VpcSubnetIds=${VPC_SUBNET_IDS}" \
+              "LambdaSecurityGroupId=${LAMBDA_SECURITY_GROUP_ID}" \
+              "DatabaseHost=${DATABASE_HOST}" \
+              "GoServiceUrl=${GO_SERVICE_URL}" \
+              "DbPassword=${DB_PASSWORD}" \
+              "AdminApiKey=${ADMIN_API_KEY}" \
+              "CorsOrigin=${CORS_ORIGIN}"

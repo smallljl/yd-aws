@@ -83,8 +83,8 @@ Internet
   - PR 栈：`ec2.Vpc`（2 AZ、NAT）、`rds.DatabaseCluster`（Aurora Serverless v2，`defaultDatabaseName: github_profiles`）、
     `ecs.FargateTaskDefinition` + `FargateService`（私有子网、CloudMap service、ALB target group）、
     `elbv2.ApplicationLoadBalancer`（internal、`/healthz` 健康检查）、`NodejsFunction`（Lambda，VPC 私有子网，
-    `GO_SERVICE_URL` 指向 ALB DNS）、`HttpApi` + `CfnWebACLAssociation`（WAF）、`s3.Bucket` + `CloudFront WebDistribution`
-    （OAC，`/api/*` → HttpOrigin API Gateway，originPath `/$default`）、`s3deploy.BucketDeployment`
+    `GO_SERVICE_URL` 指向 ALB DNS）、`RestApi` + `CfnWebACLAssociation`（区域 WAF）、`s3.Bucket` + `CloudFront WebDistribution`
+    （OAC，`/api/*` → HttpOrigin API Gateway，originPath `/prod`）、`s3deploy.BucketDeployment`
     （资产默认 `apps/app-view/out`，`-c webAssetPath=` 可覆盖）。
   - 生产环境不依赖 PR 栈；SAM 负责 Lambda 灰度。
 - 校验：`infra/cdk/test/stack.test.ts` 使用 `Template.fromStack` 断言关键资源类型、安全组、环境变量、
@@ -109,12 +109,12 @@ Internet
     `AdminApiKey`（NoEcho）、`GoServiceUrl`、`CorsOrigin`、`VpcSubnetIds`、`LambdaSecurityGroupId`；
   - 函数：`Runtime: nodejs20.x`、`Handler: handler.handler`、`CodeUri: ../../apps/server/dist/`、
     `AutoPublishAlias: live`、`DeploymentPreference: { Type: Canary10Percent5Minutes, Enabled: true }`；
-  - `HttpApi` 默认路由到函数，stage 名称 `$default`，CORS 允许 `*`/`CorsOrigin`；
-  - WAF WebACL + `CfnWebACLAssociation` 关联 HttpApi stage。
+  - `Api`（REST API）默认路由到函数，stage 为 `${StageName}`（默认 `prod`），CORS 允许 `*`；
+  - WAF WebACL + `CfnWebACLAssociation` 关联 REST API stage（区域 WAF 不支持直接关联 HTTP API）。
 - `samconfig.toml`：`stack_name = "yd-github-profiles-prod"`、`region = "ap-southeast-2"`、
   `capabilities = "CAPABILITY_IAM CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND"`、`resolve_s3 = true`。
 - `deploy-prod-sam.yml`：构建 server 后调用 `sam deploy --no-confirm-changeset --no-fail-on-empty-changeset`，
-  参数通过 `--parameter-overrides` 使用 Secrets。
+  Secrets 绑定到步骤环境变量后经 `--parameter-overrides` 传入；`--config-file` 相对模板目录解析为 `samconfig.toml`。
 
 ## 共享契约变更
 

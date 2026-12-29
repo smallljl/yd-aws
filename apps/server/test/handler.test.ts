@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, describe, test } from 'node:test';
-import { handler, resetRuntimeForTests, type LambdaHttpEventV2 } from '../src/handler.ts';
+import {
+  handler,
+  resetRuntimeForTests,
+  type LambdaHttpEventV1,
+  type LambdaHttpEventV2,
+} from '../src/handler.ts';
 
 const githubUser = {
   login: 'Octocat',
@@ -40,6 +45,15 @@ function event(
     isBase64Encoded: base64,
     headers,
   };
+}
+
+function eventV1(
+  method: string,
+  path: string,
+  body?: string,
+  headers?: Record<string, string>,
+): LambdaHttpEventV1 {
+  return { httpMethod: method, path, body, isBase64Encoded: false, headers };
 }
 
 describe('Lambda handler（API Gateway HTTP API v2 适配）', () => {
@@ -157,5 +171,28 @@ describe('Lambda handler（API Gateway HTTP API v2 适配）', () => {
     const options = await handler(event('OPTIONS', '/profiles'));
     assert.equal(options.statusCode, 204);
     assert.equal(options.headers['Access-Control-Allow-Methods'], 'GET,POST,PUT,DELETE,OPTIONS');
+  });
+
+  test('兼容 API Gateway REST API（payload v1）事件与 /api 前缀', async () => {
+    process.env.ADMIN_API_KEY = 'k1';
+    resetRuntimeForTests();
+    const payload = JSON.stringify({ username: 'octocat' });
+
+    const created = await handler(
+      eventV1('POST', '/api/profiles', payload, { 'X-Admin-Key': 'k1' }),
+    );
+    assert.equal(created.statusCode, 201);
+    assert.equal(JSON.parse(created.body).profile.username, 'Octocat');
+
+    const unauthorized = await handler(eventV1('POST', '/api/profiles', payload));
+    assert.equal(unauthorized.statusCode, 401);
+    assert.equal(JSON.parse(unauthorized.body).error, 'UNAUTHORIZED');
+
+    const list = await handler(eventV1('GET', '/api/profiles'));
+    assert.equal(list.statusCode, 200);
+    assert.equal(JSON.parse(list.body).items.length, 1);
+
+    const removed = await handler(eventV1('DELETE', '/api/profiles/octocat'));
+    assert.equal(removed.statusCode, 401);
   });
 });

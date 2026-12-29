@@ -50,13 +50,51 @@
 
 | 模块 | 目录 | 部署位置 | 说明 |
 | --- | --- | --- | --- |
-| `app-view` | `apps/app-view` | S3 + CloudFront | Next.js 静态导出，搜索预览、添加、筛选、编辑、删除 |
-| `app → server` | `apps/server` | Lambda + API Gateway HTTP API | REST 接口、GitHub 客户端、PostgreSQL 仓储 |
-| 数据库 | `apps/server/db/schema.sql` | Aurora Serverless v2 PostgreSQL 16 | `profiles` 表，通过跳板机初始化 |
+| `app-view` | `apps/app-view` | S3 + CloudFront | Next.js 静态导出，搜索预览、添加、筛选、编辑、删除；生产默认 `/api` 同源请求 Lambda |
+| `app → server` | `apps/server` | Lambda + API Gateway HTTP API | REST 接口、GitHub 客户端；配置 `GO_SERVICE_URL` 时经内部 ALB 调用 Go 数据服务，保留 `DB_HOST` 回退 |
+| `go-service` | `apps/go-service` | ECS Fargate + 内部 ALB + CloudMap | Go HTTP 数据服务，读写 Aurora `profiles`，镜像来自 ECR |
+| 数据库 | `apps/server/db/schema.sql` | Aurora Serverless v2 PostgreSQL 16 | `profiles` 表，通过跳板机初始化；单 PR 环境由 Go 服务 `AUTO_MIGRATE=true` 自动建表 |
 | Android 客户端 | `apps/android` | 用户设备（APK 由 CI 构建） | Compose 列表/详情，只读展示已入库人员 |
-| CI/CD | `.github/workflows` | GitHub Actions | 测试构建 + 部署 S3/CloudFront/Lambda |
+| CI/CD | `.github/workflows` | GitHub Actions | 测试构建 + 部署 S3/CloudFront/Lambda；PR 环境经 CodeBuild 部署/销毁，生产经 SAM 灰度发布 |
+| 单 PR 环境 | `infra/cdk` | CDK 共享栈 + `YdProfilesPr<n>` | 每 PR 独立 Aurora、Fargate/ALB/CloudMap、Lambda、API Gateway + WAF、S3/CloudFront |
+| 生产灰度 | `infra/sam` | SAM Stack | Lambda `AutoPublishAlias: live` + `Canary10Percent5Minutes`，关联 WAF |
 
-接口与数据模型：[specs/contracts/api.md](../specs/contracts/api.md)。
+接口与数据模型：[specs/contracts/api.md](../specs/contracts/api.md)。Go 内部契约与 `/api` 前缀说明见同一文档。
+
+## 平台化架构（Go 服务 + CDK/CodeBuild 单 PR 环境 + SAM 灰度）
+
+```text
+用户浏览器
+  │ HTTPS
+  ▼
+CloudFront (OAC)
+  ├─ default /*  → S3 (app-view 静态导出)
+  └─ /api/*      → API Gateway REST API (prod stage) + WAF(CommonRuleSet + IP 限流)
+                         │ Lambda Invoke（私有子网）
+                         ▼
+                   Lambda yd-profiles-pr-<n>-api
+                         │ GO_SERVICE_URL = http://<内部 ALB DNS>
+                         ▼
+                   内部 ALB (private subnets, HTTP 80 → target 8080, /healthz)
+                         │ 目标组 IP 注册 + CloudMap 服务 go-service（私有 DNS yd-go.internal）
+                         ▼
+                   ECS Fargate 服务（Go 服务 :8080，AUTO_MIGRATE=true 建表）
+                         │ 5432/TLS
+                         ▼
+                   Aurora Serverless v2 PostgreSQL（隔离子网，仅 Go 安全组可入）
+```
+
+发布流程：
+
+- **单 PR 环境**：GitHub PR 事件触发 `.github/workflows/pr-env.yml` → `aws codebuild start-build`
+  调用共享栈 `YdProfilesShared` 中的 `yd-profiles-pr-env` 项目。buildspec `infra/cdk/buildspec/pr-env.yml`
+  执行 Go/Server/App/CDK/Infra 检查、Docker 构建并推送 ECR、前端构建（`NEXT_PUBLIC_API_BASE_URL=/api`）、
+  CDK 部署独立栈 `YdProfilesPr<n>`；PR 关闭时以 `ACTION=destroy` 执行 `cdk destroy` 清理。
+- **生产灰度**：`.github/workflows/deploy-prod-sam.yml` 构建 Lambda 后执行 `sam deploy`，
+  `infra/sam/template.yaml` 中 `AutoPublishAlias: live` + `DeploymentPreference: Canary10Percent5Minutes`
+  由 SAM 原生控制 10% 流量观察 5 分钟再切换；REST API 与区域 WAF 同步声明（区域 WAF 不支持直接关联 HTTP API）。
+- **镜像与仓库**：GitHub 中 Go 代码 → `docker build apps/go-service` → ECR `yd-go-service`（保留最近 20 个标签）→
+  Fargate 任务定义按 `-c imageTag=<PR-SHA 标签>` 拉取。
 
 ## 关键设计决策
 
@@ -65,6 +103,14 @@
 - Aurora 与 Lambda 同 VPC：数据库位于独立 DB 子网（无默认路由），公有访问关闭，仅安全组放通 5432。
 - 数据库管理走跳板机：跳板机在公有子网，通过 SSH 登录执行 `psql` 或建立 SSH 端口转发，不暴露数据库到公网。
 - Lambda 使用 Node.js 20、esbuild 单文件产物 `dist/handler.mjs`（已内置 `pg` 等依赖），通过浏览器可视化页面上传 zip。
-- 前端通过 `NEXT_PUBLIC_API_BASE_URL` 在构建时绑定 API Gateway Invoke URL，无运行时服务端。
-- AWS 资源的创建与修改全部通过控制浏览器进行可视化点击操作完成（不使用 AWS CLI 或控制台命令），见 [aws-console-runbook.md](aws-console-runbook.md)；
-  GitHub Actions 仅用于自动化发布与回滚。
+- 前端生产默认 `NEXT_PUBLIC_API_BASE_URL=/api`：CloudFront `/api/*` 行为把请求转发到 API Gateway + Lambda，
+  与静态站点同源，无需额外 CORS；Lambda 路由同时兼容 `/api` 前缀与无前缀路径。
+- Go 数据服务与 Lambda 解耦：Lambda 只负责 GitHub 查询、参数校验与密钥鉴权，数据读写经内部 ALB 交给
+  Fargate Go 服务；Aurora 仅对 Go 服务安全组放通 5432，Lambda 不再需要数据库凭据（配置 `GO_SERVICE_URL` 时）。
+- 内部 ALB 不暴露公网：安全组仅允许 Lambda 安全组访问 80，ALB 到 Fargate 仅开放 8080；CloudMap 注册
+  `go-service.yd-go.internal` 供 ECS 服务发现，ALB 目标组健康检查 `/healthz`。
+- 单 PR 环境隔离：CodeBuild 为每个 PR 创建独立 `YdProfilesPr<n>` 栈与独立 Aurora，PR 关闭即销毁；
+  共享栈仅保留 VPC、ECR、ECS 集群、CloudMap 命名空间与 CodeBuild 项目控制成本。
+- AWS 资源的创建与修改默认通过控制浏览器进行可视化点击操作完成（不使用 AWS CLI 或控制台命令），见
+  [aws-console-runbook.md](aws-console-runbook.md)；CDK/SAM/CodeBuild 为经版本控制的代码化部署路径，
+  既有生产手工资源仍可通过 `GO_SERVICE_URL` 留空回退 `DB_HOST` 兼容。

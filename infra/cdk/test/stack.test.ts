@@ -156,8 +156,13 @@ describe('单 PR 栈 YdProfilesPr7', () => {
     assert.match(json, /resolve:secretsmanager/);
   });
 
-  test('API Gateway 关联 WAF CommonRuleSet 与限流规则', () => {
-    pr.hasResource('AWS::ApiGatewayV2::Api', {});
+  test('API Gateway REST API 关联 WAF CommonRuleSet 与限流规则', () => {
+    pr.hasResourceProperties('AWS::ApiGateway::RestApi', {
+      Name: 'yd-profiles-pr-7-api',
+    });
+    pr.hasResourceProperties('AWS::ApiGateway::Stage', {
+      StageName: 'prod',
+    });
     const webAcls = pr.findResources('AWS::WAFv2::WebACL');
     assert.equal(Object.keys(webAcls).length, 1);
     const wafJson = JSON.stringify(webAcls);
@@ -167,7 +172,9 @@ describe('单 PR 栈 YdProfilesPr7', () => {
     assert.match(wafJson, /"Scope":"REGIONAL"/);
     const associations = pr.findResources('AWS::WAFv2::WebACLAssociation');
     assert.equal(Object.keys(associations).length, 1);
-    assert.match(JSON.stringify(associations), /\/apis\/.*\/stages\/\$default/);
+    const associationJson = JSON.stringify(associations);
+    assert.match(associationJson, /\/restapis\//);
+    assert.match(associationJson, /ProfilesRestApiDeploymentStageprod/);
   });
 
   test('S3 + CloudFront OAC 托管静态站点并将 /api/* 转发到 API Gateway', () => {
@@ -184,6 +191,7 @@ describe('单 PR 栈 YdProfilesPr7', () => {
     assert.equal(Object.keys(distributions).length, 1);
     const distributionJson = JSON.stringify(distributions);
     assert.match(distributionJson, /"PathPattern":"\/api\/\*"/);
+    assert.match(distributionJson, /"OriginPath":"\/prod"/);
     assert.match(distributionJson, /"DefaultRootObject":"index.html"/);
     assert.match(distributionJson, /"OriginAccessControlId"/);
     assert.match(distributionJson, /execute-api/);

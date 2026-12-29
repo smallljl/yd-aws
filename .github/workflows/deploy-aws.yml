@@ -81,7 +81,8 @@ jobs:
       - run: npm test
       - name: 构建静态导出
         env:
-          NEXT_PUBLIC_API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          # 默认同源 /api，由 CloudFront /api/* 转发到 API Gateway + Lambda；可用 Secret 覆盖。
+          NEXT_PUBLIC_API_BASE_URL: ${{ secrets.API_BASE_URL || '/api' }}
         run: npm run build
       - name: 同步静态文件到 S3
         run: aws s3 sync out/ "s3://$WEB_BUCKET" --delete

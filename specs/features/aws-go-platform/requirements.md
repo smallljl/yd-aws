@@ -50,8 +50,8 @@ CloudFront `/api` 转发、CDK + CodeBuild 单 PR 单环境，以及 SAM 生产�
   - 内部 ALB + 目标组（健康检查 `/healthz`）转发到 Fargate 服务，CloudMap 私有命名空间注册 `go-service`；
   - Node Lambda（`apps/server` handler）位于私有子网，环境变量 `GO_SERVICE_URL` 指向内部 ALB DNS，
     `ADMIN_API_KEY` 来自 Secrets Manager，写鉴权开启；
-  - API Gateway HTTP API 路由到 Lambda，并对其 stage 关联 AWS WAF WebACL（至少包含
-    `AWSManagedRulesCommonRuleSet` 与速率限制规则）；
+  - API Gateway REST API 路由到 Lambda，并对其 stage 关联 AWS WAF WebACL（至少包含
+    `AWSManagedRulesCommonRuleSet` 与速率限制规则；区域 WAF 不支持直接关联 HTTP API）；
   - S3 桶 + CloudFront（OAC）托管 `apps/app-view/out`，`/api/*` 行为转发到 API Gateway/Lambda，
     默认行为返回静态站点；支持 `-c webAssetPath=<目录>` 便于测试。
 - CDK 单元测试使用 `aws-cdk-lib/assertions` 校验上述关键资源与关联关系；
@@ -88,7 +88,7 @@ CloudFront `/api` 转发、CDK + CodeBuild 单 PR 单环境，以及 SAM 生产�
   - `AutoPublishAlias: live`；
   - `DeploymentPreference` 使用 `Canary10Percent5Minutes`（或等价灰度策略，注释说明）；
   - 环境变量支持 `GO_SERVICE_URL`、`DB_HOST` 等，敏感参数使用 `NoEcho: true`；
-  - 定义 `AWS::Serverless::HttpApi` 与 WAF WebACL/关联（或说明复用 CDK 的 WAF）。
+  - 定义 `AWS::Serverless::Api`（REST API，区域 WAF 不支持直接关联 HTTP API）与 WAF WebACL/关联。
 - `infra/sam/samconfig.toml` 固定区域 `ap-southeast-2`、栈名与 `Capabilities`，不含明文密钥。
 - `.github/workflows/deploy-prod-sam.yml` 支持 `workflow_dispatch` 与 main push，构建 server 后执行
   `sam deploy --no-confirm-changeset --no-fail-on-empty-changeset`，参数经 GitHub Secrets 注入。

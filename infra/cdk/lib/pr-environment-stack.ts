@@ -1,8 +1,7 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as cdk from 'aws-cdk-lib';
-import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
-import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import * as apigw from 'aws-cdk-lib/aws-apigateway';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
@@ -232,25 +231,24 @@ export class PrEnvironmentStack extends cdk.Stack {
       memorySize: 256,
     });
 
-    const httpApi = new apigwv2.HttpApi(this, 'ProfilesHttpApi', {
-      apiName: `yd-profiles-pr-${prNumber}-http`,
-      corsPreflight: {
-        allowOrigins: ['*'],
-        allowHeaders: ['Content-Type', 'X-Admin-Key'],
-        allowMethods: [apigwv2.CorsHttpMethod.ANY],
-      },
+    // 区域 WAF 仅支持关联 API Gateway REST API stage，HTTP API 无法直接关联。
+    const restApi = new apigw.RestApi(this, 'ProfilesRestApi', {
+      restApiName: `yd-profiles-pr-${prNumber}-api`,
+      deployOptions: { stageName: 'prod' },
     });
-    const integration = new HttpLambdaIntegration('ProfilesIntegration', apiFunction);
-    httpApi.addRoutes({
-      path: '/{proxy+}',
-      methods: [apigwv2.HttpMethod.ANY],
-      integration,
+    const corsPreflight: apigw.CorsOptions = {
+      allowOrigins: ['*'],
+      allowHeaders: ['Content-Type', 'X-Admin-Key'],
+      allowMethods: apigw.Cors.ALL_METHODS,
+    };
+    const integration = new apigw.LambdaIntegration(apiFunction);
+    restApi.root.addCorsPreflight(corsPreflight);
+    restApi.root.addMethod('ANY', integration);
+    const proxy = restApi.root.addProxy({
+      defaultIntegration: integration,
+      anyMethod: true,
     });
-    httpApi.addRoutes({
-      path: '/',
-      methods: [apigwv2.HttpMethod.ANY],
-      integration,
-    });
+    proxy.addCorsPreflight(corsPreflight);
 
     const wafMetrics = `ydProfilesPr${prNumber}Waf`;
     const webAcl = new wafv2.CfnWebACL(this, 'ProfilesWebAcl', {
@@ -298,7 +296,7 @@ export class PrEnvironmentStack extends cdk.Stack {
       ],
     });
     new wafv2.CfnWebACLAssociation(this, 'ProfilesWebAclAssociation', {
-      resourceArn: `arn:${this.partition}:apigateway:${this.region}::/apis/${httpApi.apiId}/stages/$default`,
+      resourceArn: `arn:${this.partition}:apigateway:${this.region}::/restapis/${restApi.restApiId}/stages/${restApi.deploymentStage.stageName}`,
       webAclArn: webAcl.attrArn,
     });
 
@@ -322,8 +320,11 @@ export class PrEnvironmentStack extends cdk.Stack {
       additionalBehaviors: {
         '/api/*': {
           origin: new origins.HttpOrigin(
-            `${httpApi.apiId}.execute-api.${this.region}.amazonaws.com`,
-            { protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY },
+            `${restApi.restApiId}.execute-api.${this.region}.amazonaws.com`,
+            {
+              protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
+              originPath: '/prod',
+            },
           ),
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
           allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
@@ -353,7 +354,7 @@ export class PrEnvironmentStack extends cdk.Stack {
     this.distribution = distribution;
 
     new cdk.CfnOutput(this, 'CloudFrontUrl', { value: `https://${distribution.distributionDomainName}` });
-    new cdk.CfnOutput(this, 'HttpApiUrl', { value: httpApi.apiEndpoint });
+    new cdk.CfnOutput(this, 'ApiUrl', { value: restApi.url });
     new cdk.CfnOutput(this, 'GoServiceAlbDns', { value: loadBalancer.loadBalancerDnsName });
     new cdk.CfnOutput(this, 'GoServiceRepositoryUri', { value: repository.repositoryUri });
     new cdk.CfnOutput(this, 'AdminApiKeySecretName', { value: adminKeySecret.secretName });

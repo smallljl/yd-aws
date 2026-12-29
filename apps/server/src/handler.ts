@@ -24,6 +24,17 @@ export interface LambdaHttpEventV2 {
   headers?: Record<string, string | undefined>;
 }
 
+/** API Gateway REST API（payload v1）事件的最小字段集合。 */
+export interface LambdaHttpEventV1 {
+  httpMethod?: string;
+  path?: string;
+  body?: string | null;
+  isBase64Encoded?: boolean;
+  headers?: Record<string, string | undefined>;
+}
+
+export type LambdaHttpEvent = LambdaHttpEventV2 | LambdaHttpEventV1;
+
 export interface LambdaHttpResult {
   statusCode: number;
   headers: Record<string, string>;
@@ -100,11 +111,13 @@ export function resetRuntimeForTests(): void {
   runtimePromise = undefined;
 }
 
-/** Lambda 入口：将 API Gateway v2 事件转为内部请求并返回带 CORS 的响应。 */
-export async function handler(event: LambdaHttpEventV2): Promise<LambdaHttpResult> {
+/** Lambda 入口：兼容 API Gateway v2（HTTP API）与 v1（REST API）事件，返回带 CORS 的响应。 */
+export async function handler(event: LambdaHttpEvent): Promise<LambdaHttpResult> {
   const { app, config } = await getRuntime();
-  const method = event.requestContext?.http?.method ?? 'GET';
-  const path = event.rawPath ?? event.requestContext?.http?.path ?? '/';
+  const v2 = event as LambdaHttpEventV2;
+  const v1 = event as LambdaHttpEventV1;
+  const method = v2.requestContext?.http?.method ?? v1.httpMethod ?? 'GET';
+  const path = v2.rawPath ?? v2.requestContext?.http?.path ?? v1.path ?? '/';
   let body: string | null = null;
   if (typeof event.body === 'string' && event.body.length > 0) {
     body = event.isBase64Encoded

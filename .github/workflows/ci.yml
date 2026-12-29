@@ -30,6 +30,20 @@ jobs:
       - run: node ci/check-infra.mjs
       - run: node ci/check-audit.mjs
 
+  go-service:
+    name: go-service (Go API)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/go-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache-dependency-path: apps/go-service/go.sum
+      - run: node scripts/check.mjs
+
   server:
     name: server (Lambda API)
     runs-on: ubuntu-latest
@@ -65,6 +79,29 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  cdk:
+    name: cdk (single PR environment)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: infra/cdk/package-lock.json
+      - run: npm ci --prefix apps/server
+      - run: npm ci --prefix apps/app-view
+      - run: npm --prefix apps/app-view run build
+      - run: npm ci --prefix infra/cdk
+      - run: node infra/cdk/scripts/check.mjs
+
+  docker:
+    name: docker (Go image)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t yd-go-service:ci apps/go-service
 
   android:
     name: android (Compose)

@@ -1,0 +1,150 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: GitHub 人员管理系统生产 Lambda + REST API + WAF（SAM AutoPublishAlias + Canary 灰度）
+
+Parameters:
+  StageName:
+    Type: String
+    Default: prod
+    Description: 生产环境标识（仅用于命名与输出）
+  DatabaseHost:
+    Type: String
+    Default: ''
+    Description: 未配置 GO_SERVICE_URL 时回退的 Aurora PostgreSQL 地址
+  GoServiceUrl:
+    Type: String
+    Default: ''
+    Description: Go 内部数据服务地址（内部 ALB DNS，如 http://internal-xxx.elb.amazonaws.com）
+  DatabaseName:
+    Type: String
+    Default: github_profiles
+  DatabaseUser:
+    Type: String
+    Default: postgres
+  DbPassword:
+    Type: String
+    NoEcho: true
+    Description: Aurora PostgreSQL 密码（通过 GitHub Secrets 注入）
+  AdminApiKey:
+    Type: String
+    NoEcho: true
+    Description: 写入接口 X-Admin-Key 密钥（通过 GitHub Secrets 注入）
+  CorsOrigin:
+    Type: String
+    Default: '*'
+  VpcSubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Lambda 所在私有子网列表
+  LambdaSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Lambda 安全组
+
+Resources:
+  # 区域 WAF 仅支持关联 API Gateway REST API stage，HTTP API 无法直接关联。
+  ProfilesRestApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub yd-github-profiles-${StageName}-api
+      StageName: !Ref StageName
+      Cors:
+        AllowOrigin: "'*'"
+        AllowHeaders: "'Content-Type,X-Admin-Key'"
+        AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
+
+  ProfilesApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: yd-github-profiles-api-prod
+      Description: GitHub 人员 API（生产，SAM Canary 灰度）
+      CodeUri: ../../apps/server/dist/
+      Handler: handler.handler
+      Runtime: nodejs22.x
+      Timeout: 30
+      MemorySize: 256
+      # SAM 原生灰度：发布新版本到 live 别名，先 10% 流量观察 5 分钟再全量切换。
+      AutoPublishAlias: live
+      DeploymentPreference:
+        Type: Canary10Percent5Minutes
+        Enabled: true
+      Environment:
+        Variables:
+          GO_SERVICE_URL: !Ref GoServiceUrl
+          DB_HOST: !Ref DatabaseHost
+          DB_PORT: '5432'
+          DB_NAME: !Ref DatabaseName
+          DB_USER: !Ref DatabaseUser
+          DB_PASSWORD: !Ref DbPassword
+          DB_SSL: 'true'
+          ADMIN_API_KEY: !Ref AdminApiKey
+          CORS_ORIGIN: !Ref CorsOrigin
+      VpcConfig:
+        SubnetIds: !Ref VpcSubnetIds
+        SecurityGroupIds:
+          - !Ref LambdaSecurityGroupId
+      Events:
+        ApiProxy:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ProfilesRestApi
+            Path: /{proxy+}
+            Method: ANY
+        ApiRoot:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ProfilesRestApi
+            Path: /
+            Method: ANY
+
+  ProfilesWebAcl:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name: !Sub yd-github-profiles-${StageName}-waf
+      Scope: REGIONAL
+      DefaultAction:
+        Allow: {}
+      VisibilityConfig:
+        CloudWatchMetricsEnabled: true
+        MetricName: ydGithubProfilesProdWaf
+        SampledRequestsEnabled: true
+      Rules:
+        - Name: AWSManagedRulesCommonRuleSet
+          Priority: 1
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesCommonRuleSet
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: ydGithubProfilesProdWafCommon
+            SampledRequestsEnabled: true
+        - Name: RateLimitPerIp
+          Priority: 2
+          Action:
+            Block: {}
+          Statement:
+            RateBasedStatement:
+              AggregateKeyType: IP
+              Limit: 2000
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: ydGithubProfilesProdWafRate
+            SampledRequestsEnabled: true
+
+  ProfilesWebAclAssociation:
+    Type: AWS::WAFv2::WebACLAssociation
+    Properties:
+      ResourceArn: !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/restapis/${ProfilesRestApi}/stages/${StageName}
+      WebAclArn: !GetAtt ProfilesWebAcl.Arn
+
+Outputs:
+  ApiUrl:
+    Description: 生产 API Gateway REST API 地址
+    Value: !Sub https://${ProfilesRestApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}
+  FunctionName:
+    Description: 生产 Lambda 函数名（live 别名灰度）
+    Value: !Ref ProfilesApiFunction
+  FunctionLiveAlias:
+    Description: 灰度发布别名（API Gateway 需指向该别名以启用 Canary）
+    Value: !Sub ${ProfilesApiFunction}:live

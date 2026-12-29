@@ -1,0 +1,11 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "yd-github-profiles-prod"
+region = "ap-southeast-2"
+capabilities = "CAPABILITY_IAM CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND"
+resolve_s3 = true
+confirm_changeset = false
+fail_on_empty_changeset = false
+s3_prefix = "yd-github-profiles-prod"
+# 敏感参数（数据库密码、Admin Key）不写入本文件，由 deploy-prod-sam.yml 从 GitHub Secrets 注入。
