@@ -76,7 +76,7 @@ CloudFront (OAC)
                          │ GO_SERVICE_URL = http://<内部 ALB DNS>
                          ▼
                    内部 ALB (private subnets, HTTP 80 → target 8080, /healthz)
-                         │ 目标组 IP 注册 + CloudMap 服务 go-service（私有 DNS yd-go.internal）
+                         │ 目标组 IP 注册 + CloudMap 服务 go-service-pr-<n>（私有 DNS yd-go.internal）
                          ▼
                    ECS Fargate 服务（Go 服务 :8080，AUTO_MIGRATE=true 建表）
                          │ 5432/TLS

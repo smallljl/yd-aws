@@ -183,7 +183,8 @@ export class PrEnvironmentStack extends cdk.Stack {
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
       securityGroups: [goSecurityGroup],
       cloudMapOptions: {
-        name: 'go-service',
+        // 每个 PR 使用独立 CloudMap 服务名，避免多 PR 环境同名冲突。
+        name: `go-service-pr-${prNumber}`,
         cloudMapNamespace: namespace,
         dnsRecordType: servicediscovery.DnsRecordType.A,
         dnsTtl: cdk.Duration.seconds(30),

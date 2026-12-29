@@ -57,6 +57,11 @@ describe('共享栈 YdProfilesShared', () => {
       }),
       Environment: Match.objectLike({ PrivilegedMode: true }),
     });
+    const policies = JSON.stringify(shared.findResources('AWS::IAM::Policy'));
+    assert.match(policies, /ecr:PutImage/);
+    assert.match(policies, /sts:AssumeRole/);
+    assert.match(policies, /cloudformation:ExecuteChangeSet/);
+    assert.match(policies, /cdk-hnb659fds-/);
     const outputs = shared.toJSON().Outputs as Record<string, { Export?: { Name?: string } }>;
     const exports = Object.values(outputs).map((item) => item.Export?.Name);
     for (const name of [
@@ -108,6 +113,9 @@ describe('单 PR 栈 YdProfilesPr7', () => {
     const services = pr.findResources('AWS::ECS::Service');
     assert.match(JSON.stringify(services), /"ServiceRegistries"/);
     assert.match(JSON.stringify(services), /"LoadBalancers"/);
+    pr.hasResourceProperties('AWS::ServiceDiscovery::Service', {
+      Name: 'go-service-pr-7',
+    });
   });
 
   test('内部 ALB 仅允许 Lambda 安全组访问并检查 /healthz', () => {

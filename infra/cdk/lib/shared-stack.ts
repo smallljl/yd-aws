@@ -3,6 +3,7 @@ import * as codebuild from 'aws-cdk-lib/aws-codebuild';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as servicediscovery from 'aws-cdk-lib/aws-servicediscovery';
 import type { Construct } from 'constructs';
 
@@ -73,6 +74,48 @@ export class SharedStack extends cdk.Stack {
       timeout: cdk.Duration.minutes(60),
       concurrentBuildLimit: 4,
     });
+
+    // CodeBuild 使用独立服务角色，需要显式授予 ECR 推送与 CDK 部署/销毁权限。
+    const codeBuildRole = this.codeBuildProject.role;
+    if (!codeBuildRole) throw new Error('CodeBuild 项目缺少服务角色');
+    this.repository.grantPullPush(codeBuildRole);
+    codeBuildRole.addToPrincipalPolicy(new iam.PolicyStatement({
+      actions: ['sts:AssumeRole'],
+      resources: [`arn:${this.partition}:iam::${this.account}:role/cdk-hnb659fds-*`],
+    }));
+    codeBuildRole.addToPrincipalPolicy(new iam.PolicyStatement({
+      actions: ['iam:PassRole'],
+      resources: [`arn:${this.partition}:iam::${this.account}:role/cdk-hnb659fds-*`],
+    }));
+    codeBuildRole.addToPrincipalPolicy(new iam.PolicyStatement({
+      actions: [
+        'cloudformation:CreateChangeSet',
+        'cloudformation:DeleteChangeSet',
+        'cloudformation:DescribeChangeSet',
+        'cloudformation:DescribeStacks',
+        'cloudformation:DescribeStackEvents',
+        'cloudformation:ExecuteChangeSet',
+        'cloudformation:GetTemplate',
+        'cloudformation:DeleteStack',
+      ],
+      resources: [
+        `arn:${this.partition}:cloudformation:${this.region}:${this.account}:stack/YdProfilesShared/*`,
+        `arn:${this.partition}:cloudformation:${this.region}:${this.account}:stack/YdProfilesPr*/*`,
+      ],
+    }));
+    codeBuildRole.addToPrincipalPolicy(new iam.PolicyStatement({
+      actions: ['ssm:GetParameter'],
+      resources: [
+        `arn:${this.partition}:ssm:${this.region}:${this.account}:parameter/cdk-bootstrap/*`,
+      ],
+    }));
+    codeBuildRole.addToPrincipalPolicy(new iam.PolicyStatement({
+      actions: ['s3:GetObject', 's3:PutObject', 's3:ListBucket'],
+      resources: [
+        `arn:${this.partition}:s3:::cdk-hnb659fds-assets-${this.account}-${this.region}`,
+        `arn:${this.partition}:s3:::cdk-hnb659fds-assets-${this.account}-${this.region}/*`,
+      ],
+    }));
 
     new cdk.CfnOutput(this, 'SharedVpcId', { value: this.vpc.vpcId, exportName: 'YdProfilesShared:VpcId' });
     const subnetExports: Array<[string, string, ec2.ISubnet | undefined]> = [

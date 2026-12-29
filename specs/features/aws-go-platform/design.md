@@ -47,6 +47,7 @@ Internet
   `DB_USER`（postgres）、`DB_PASSWORD`、`DB_SSL`（默认 true，`sslmode=verify-full`；false 则 `disable`）、
   `AUTO_MIGRATE`（默认 false）。
 - Dockerfile：`golang:1.23-alpine` 构建 + `gcr.io/distroless/static-debian12:nonroot` 运行，`EXPOSE 8080`。
+  构建阶段下载 RDS 全局 CA 证书包并合并进系统信任库，支持 `DB_SSL_MODE=verify-full` 校验 Aurora TLS。
   非 root 用户、无 shell；健康检查由 ALB `/healthz` 承担，镜像内不安装 curl。
 
 ## Lambda → Go 服务
@@ -79,9 +80,10 @@ Internet
 - 关键构造：
   - `ecr.Repository`（共享栈，`RemovalPolicy.DESTROY`，生命周期 10 个镜像）；
   - `ecs.Cluster` + `servicediscovery.PrivateDnsNamespace`（共享栈）；
-  - `codebuild.Project`（共享栈，`privileged: true`，`Source.gitHub`，`buildspec` 指向 `buildspec/pr-env.yml`）；
+  - `codebuild.Project`（共享栈，`privileged: true`，`Source.gitHub`，`buildspec` 指向 `buildspec/pr-env.yml`；
+    服务角色授予 ECR 推送、CDK bootstrap 角色 AssumeRole/PassRole、S3 资产与 CloudFormation 栈部署/销毁权限）；
   - PR 栈：`ec2.Vpc`（2 AZ、NAT）、`rds.DatabaseCluster`（Aurora Serverless v2，`defaultDatabaseName: github_profiles`）、
-    `ecs.FargateTaskDefinition` + `FargateService`（私有子网、CloudMap service、ALB target group）、
+    `ecs.FargateTaskDefinition` + `FargateService`（私有子网、CloudMap 服务名 `go-service-pr-<n>` 按 PR 隔离、ALB target group）、
     `elbv2.ApplicationLoadBalancer`（internal、`/healthz` 健康检查）、`NodejsFunction`（Lambda，VPC 私有子网，
     `GO_SERVICE_URL` 指向 ALB DNS）、`RestApi` + `CfnWebACLAssociation`（区域 WAF）、`s3.Bucket` + `CloudFront WebDistribution`
     （OAC，`/api/*` → HttpOrigin API Gateway，originPath `/prod`）、`s3deploy.BucketDeployment`
@@ -105,12 +107,13 @@ Internet
 ## SAM 生产灰度
 
 - `infra/sam/template.yaml`：
-  - 参数：`StageName`、`DatabaseHost`、`DatabaseName`、`DatabaseUser`、`DatabasePassword`（NoEcho）、
+  - 参数：`DatabaseHost`、`DatabaseName`、`DatabaseUser`、`DbPassword`（NoEcho）、
     `AdminApiKey`（NoEcho）、`GoServiceUrl`、`CorsOrigin`、`VpcSubnetIds`、`LambdaSecurityGroupId`；
-  - 函数：`Runtime: nodejs20.x`、`Handler: handler.handler`、`CodeUri: ../../apps/server/dist/`、
+  - 函数：`Runtime: nodejs22.x`、`Handler: handler.handler`、`CodeUri: ../../apps/server/dist/`、
     `AutoPublishAlias: live`、`DeploymentPreference: { Type: Canary10Percent5Minutes, Enabled: true }`；
-  - `Api`（REST API）默认路由到函数，stage 为 `${StageName}`（默认 `prod`），CORS 允许 `*`；
-  - WAF WebACL + `CfnWebACLAssociation` 关联 REST API stage（区域 WAF 不支持直接关联 HTTP API）。
+  - `Api`（REST API）默认路由到函数，stage 固定 `prod`，CORS 允许 `*`；
+  - WAF WebACL + `CfnWebACLAssociation` 关联 REST API stage（区域 WAF 不支持直接关联 HTTP API）；
+    通过 `!Ref ProfilesRestApi.Stage` 引用 SAM 生成的 Stage 建立依赖，避免首次部署时 Stage 尚未创建。
 - `samconfig.toml`：`stack_name = "yd-github-profiles-prod"`、`region = "ap-southeast-2"`、
   `capabilities = "CAPABILITY_IAM CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND"`、`resolve_s3 = true`。
 - `deploy-prod-sam.yml`：构建 server 后调用 `sam deploy --no-confirm-changeset --no-fail-on-empty-changeset`，

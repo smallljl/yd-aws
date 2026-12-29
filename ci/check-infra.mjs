@@ -253,14 +253,16 @@ for (const fragment of [
   'Type: Api',
   'AWS::WAFv2::WebACL',
   'AWS::WAFv2::WebACLAssociation',
-  '/restapis/${ProfilesRestApi}/stages/${StageName}',
+  '/restapis/${ApiId}/stages/${Stage}',
+  'ProfilesRestApi.Stage',
   'NoEcho: true',
   'nodejs22.x',
   'GO_SERVICE_URL',
 ]) {
   check(samTemplate.includes(fragment), `SAM 模板缺少关键配置: ${fragment}`);
 }
-check(!/DbPassword="\$\{\{\s*secrets\./.test(samDeployText), 'deploy-prod-sam.yml 不应将 Secrets 直接插入 shell 字符串');
+const samRunSection = samDeployText.split('run: |').at(-1) ?? '';
+check(!samRunSection.includes('secrets.'), 'deploy-prod-sam.yml 不应在 shell 脚本中直接引用 Secrets');
 check(/stack_name\s*=\s*"yd-github-profiles-prod"/.test(samConfig), 'samconfig 未固定栈名');
 check(/region\s*=\s*"ap-southeast-2"/.test(samConfig), 'samconfig 未固定 ap-southeast-2');
 check(/capabilities\s*=/.test(samConfig), 'samconfig 缺少 capabilities');
@@ -317,7 +319,15 @@ for (const fragment of [
   check(prBuildspec.includes(fragment), `pr-env buildspec 缺少关键步骤: ${fragment}`);
 }
 
-for (const fragment of ['FROM golang:', 'AS builder', 'gcr.io/distroless/static-debian12:nonroot', 'EXPOSE 8080', 'USER nonroot:nonroot']) {
+for (const fragment of [
+  'FROM golang:',
+  'AS builder',
+  'gcr.io/distroless/static-debian12:nonroot',
+  '/etc/ssl/certs/ca-certificates.crt',
+  'truststore.pki.rds.amazonaws.com',
+  'EXPOSE 8080',
+  'USER nonroot:nonroot',
+]) {
   check(goDockerfile.includes(fragment), `Go Dockerfile 缺少关键配置: ${fragment}`);
 }
 

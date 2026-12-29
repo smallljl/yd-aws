@@ -17,7 +17,8 @@ CloudFront `/api` 转发、CDK + CodeBuild 单 PR 单环境，以及 SAM 生产�
   - 错误体统一 `{ "error": "...", "message": "..." }`，JSON 字段全部 camelCase；
   - 支持环境变量 `PORT`、`DB_HOST`、`DB_PORT`、`DB_NAME`、`DB_USER`、`DB_PASSWORD`、`DB_SSL`、
     `AUTO_MIGRATE`；`AUTO_MIGRATE=true` 时启动执行 `CREATE TABLE IF NOT EXISTS profiles ...` 与唯一索引。
-- 提供 `apps/go-service/Dockerfile`（多阶段构建、非 root 运行、暴露 8080、`/healthz` 健康检查）与
+- 提供 `apps/go-service/Dockerfile`（多阶段构建、非 root 运行、暴露 8080、内置 RDS CA 以支持
+  `verify-full` TLS 校验、`/healthz` 健康检查）与
   `apps/go-service/scripts/check.mjs`（`gofmt`、`go vet`、`go test ./...`、`go build ./...`）。
 - Go 单元测试覆盖路由、校验、内存仓储 CRUD、配置解析与字段契约，不依赖真实数据库。
 
@@ -47,7 +48,8 @@ CloudFront `/api` 转发、CDK + CodeBuild 单 PR 单环境，以及 SAM 生产�
   - Aurora Serverless v2 PostgreSQL 集群位于私有子网，仅允许 Go 服务安全组访问 5432；
   - Go Fargate 服务位于私有子网，镜像来自 ECR 仓库与 `-c imageTag=<tag>`，任务定义注入
     `DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD`/`DB_SSL`/`AUTO_MIGRATE=true` 与容器端口 8080；
-  - 内部 ALB + 目标组（健康检查 `/healthz`）转发到 Fargate 服务，CloudMap 私有命名空间注册 `go-service`；
+  - 内部 ALB + 目标组（健康检查 `/healthz`）转发到 Fargate 服务，CloudMap 私有命名空间按 PR 注册
+    `go-service-pr-<n>`；
   - Node Lambda（`apps/server` handler）位于私有子网，环境变量 `GO_SERVICE_URL` 指向内部 ALB DNS，
     `ADMIN_API_KEY` 来自 Secrets Manager，写鉴权开启；
   - API Gateway REST API 路由到 Lambda，并对其 stage 关联 AWS WAF WebACL（至少包含
@@ -60,7 +62,7 @@ CloudFront `/api` 转发、CDK + CodeBuild 单 PR 单环境，以及 SAM 生产�
 ## AC-PLAT-05 CDK + CodeBuild 完成一个 PR 一个环境
 
 - 共享栈定义 CodeBuild 项目 `yd-profiles-pr-env`（Docker 特权开启，GitHub 源，buildspec 指向
-  `infra/cdk/buildspec/pr-env.yml`）。
+  `infra/cdk/buildspec/pr-env.yml`），服务角色具备 ECR 推送及 CDK bootstrap/CloudFormation 部署与销毁所需最小权限。
 - `pr-env.yml` buildspec 支持 `ACTION=deploy|destroy`、`PR_NUMBER`、`IMAGE_TAG`：
   - deploy：安装 Node/Go 依赖并运行 Go、server、app-view、infra 检查；登录 ECR 后
     `docker build apps/go-service`、推送镜像；构建 app-view（`NEXT_PUBLIC_API_BASE_URL=/api`）；
@@ -88,7 +90,8 @@ CloudFront `/api` 转发、CDK + CodeBuild 单 PR 单环境，以及 SAM 生产�
   - `AutoPublishAlias: live`；
   - `DeploymentPreference` 使用 `Canary10Percent5Minutes`（或等价灰度策略，注释说明）；
   - 环境变量支持 `GO_SERVICE_URL`、`DB_HOST` 等，敏感参数使用 `NoEcho: true`；
-  - 定义 `AWS::Serverless::Api`（REST API，区域 WAF 不支持直接关联 HTTP API）与 WAF WebACL/关联。
+  - 定义 `AWS::Serverless::Api`（REST API，区域 WAF 不支持直接关联 HTTP API）与 WAF WebACL/关联，
+    并通过 `ProfilesRestApi.Stage` 引用确保 Stage 创建后再关联。
 - `infra/sam/samconfig.toml` 固定区域 `ap-southeast-2`、栈名与 `Capabilities`，不含明文密钥。
 - `.github/workflows/deploy-prod-sam.yml` 支持 `workflow_dispatch` 与 main push，构建 server 后执行
   `sam deploy --no-confirm-changeset --no-fail-on-empty-changeset`，参数经 GitHub Secrets 注入。
