@@ -207,7 +207,7 @@ describe('单 PR 栈 YdProfilesPr7', () => {
     pr.hasResourceProperties('AWS::Synthetics::Canary', {
       Name: 'yd-profiles-pr-7-canary',
       RuntimeVersion: 'syn-nodejs-puppeteer-9.1',
-      Schedule: Match.objectLike({ Expression: 'rate(5 minutes)' }),
+      Schedule: Match.objectLike({ Expression: 'rate(1 minute)' }),
       StartCanaryAfterCreation: true,
       Code: Match.objectLike({ Handler: 'index.handler' }),
     });
@@ -219,7 +219,8 @@ describe('单 PR 栈 YdProfilesPr7', () => {
       Namespace: 'CloudWatchSynthetics',
       MetricName: 'SuccessPercent',
       Threshold: 90,
-      EvaluationPeriods: 2,
+      EvaluationPeriods: 1,
+      Period: 60,
     });
     pr.hasResourceProperties('AWS::SecretsManager::Secret', {
       Name: 'yd-profiles-pr-7-canary-token',
@@ -255,11 +256,18 @@ describe('单 PR 栈 YdProfilesPr7', () => {
     const functionJson = JSON.stringify(functions);
     assert.match(functionJson, /SECURITY_EVENT_BUS_NAME/);
     assert.match(functionJson, /BUSINESS_BLACKLIST_IP_SET_NAME/);
+    assert.match(functionJson, /BLACKLIST_STATE_TABLE/);
     assert.match(functionJson, /yd-profiles-pr-7-blacklist/);
     assert.match(functionJson, /SECURITY_METRICS_MODE/);
     assert.match(functionJson, /WAF_METRICS_PREFIX/);
     assert.match(functionJson, /ydProfilesPr7Waf/);
     assert.match(functionJson, /yd-profiles-pr-7-canary/);
+    pr.hasResourceProperties('AWS::DynamoDB::Table', {
+      TableName: 'yd-profiles-pr-7-blacklist-state',
+      BillingMode: 'PAY_PER_REQUEST',
+    });
+    const apiJson = JSON.stringify(pr.findResources('AWS::ApiGateway::RestApi'));
+    assert.match(apiJson, /"Types":\["REGIONAL"\]/);
     const policies = JSON.stringify(pr.findResources('AWS::IAM::Policy'));
     assert.match(policies, /events:PutEvents/);
     assert.match(policies, /wafv2:GetIPSet/);

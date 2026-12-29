@@ -35,7 +35,7 @@
 - **Shield Advanced**：订阅制付费服务（约 $3000/月，模板不默认开启），支持 CloudFront、Route 53、ALB、Elastic IP、
   Global Accelerator，提供 DDoS Response Team、健康感知与费用保护；API Gateway REST API 不直接作为保护资源，
   需前置 CloudFront 并在 Shield Advanced 中保护该分配。
-- **订阅承诺与演练限制**：Shield Advanced 首次订阅有 **一年最低承诺期**（按 AWS 定价说明，费用按整个承诺期计收），
+- **订阅承诺与演练限制**：Shield Advanced 首次订阅有 **一年最低订阅承诺期**（按 AWS 定价说明，费用按整个承诺期计收），
   仅移除受保护资源不能解除承诺或停止计费，取消订阅只能在承诺期结束后进行。因此只允许**已经订阅 Advanced 的账户**做
   资源级演练（在 Shield 控制台 Add resources 为已有 CloudFront 分配启用保护、观察仪表盘后移除受保护资源）；
   学习账户或未订阅账户不要为短期验证开通 Advanced，只用默认的 Shield Standard 观察与验证。

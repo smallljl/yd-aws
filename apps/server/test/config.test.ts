@@ -21,6 +21,7 @@ test('loadConfig 提供设计默认值', () => {
     securityEventBusName: undefined,
     blacklistIpSetName: undefined,
     blacklistIpSetId: undefined,
+    blacklistStateTable: undefined,
     securityMetricsMode: 'demo',
     wafWebAclName: undefined,
     wafMetricsPrefix: undefined,

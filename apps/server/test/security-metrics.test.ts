@@ -258,6 +258,7 @@ describe('安全运行时指标模式选择', () => {
     securityEventBusName: undefined,
     blacklistIpSetName: undefined,
     blacklistIpSetId: undefined,
+    blacklistStateTable: undefined,
     securityMetricsMode: 'demo',
     wafWebAclName: undefined,
     wafMetricsPrefix: undefined,

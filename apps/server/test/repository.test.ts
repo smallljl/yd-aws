@@ -323,6 +323,7 @@ describe('createPgPoolAsync', () => {
     securityEventBusName: undefined,
     blacklistIpSetName: undefined,
     blacklistIpSetId: undefined,
+    blacklistStateTable: undefined,
     securityMetricsMode: 'demo',
     wafWebAclName: undefined,
     wafMetricsPrefix: undefined,

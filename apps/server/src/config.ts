@@ -25,6 +25,8 @@ export interface AppConfig {
   /** WAF 业务黑名单 IPSet 名称与 ID；与凭证齐全时启用 WAF 存储。 */
   blacklistIpSetName: string | undefined;
   blacklistIpSetId: string | undefined;
+  /** DynamoDB 表名：持久化每个 IP 最新黑名单事件版本；未配置时本地不做过期事件过滤。 */
+  blacklistStateTable: string | undefined;
   /** 安全运营指标来源：aws 使用 CloudWatch/WAF，其余使用演示数据。 */
   securityMetricsMode: 'aws' | 'demo';
   wafWebAclName: string | undefined;
@@ -62,6 +64,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     securityEventBusName: env.SECURITY_EVENT_BUS_NAME?.trim() || undefined,
     blacklistIpSetName: env.BUSINESS_BLACKLIST_IP_SET_NAME?.trim() || undefined,
     blacklistIpSetId: env.BUSINESS_BLACKLIST_IP_SET_ID?.trim() || undefined,
+    blacklistStateTable: env.BLACKLIST_STATE_TABLE?.trim() || undefined,
     securityMetricsMode: env.SECURITY_METRICS_MODE?.trim() === 'aws' ? 'aws' : 'demo',
     wafWebAclName: env.WAF_WEB_ACL_NAME?.trim() || undefined,
     wafMetricsPrefix: env.WAF_METRICS_PREFIX?.trim() || undefined,

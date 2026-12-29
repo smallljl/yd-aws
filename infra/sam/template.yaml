@@ -316,6 +316,7 @@ Resources:
         Variables:
           BUSINESS_BLACKLIST_IP_SET_NAME: yd-github-profiles-prod-blacklist
           BUSINESS_BLACKLIST_IP_SET_ID: !Select [1, !Split ['|', !Ref BusinessBlacklistIpSet]]
+          BLACKLIST_STATE_TABLE: !Ref BlacklistStateTable
       Policies:
         - Statement:
             - Effect: Allow
@@ -324,8 +325,24 @@ Resources:
                 - wafv2:UpdateIPSet
               Resource: !GetAtt BusinessBlacklistIpSet.Arn
             - Effect: Allow
+              Action: dynamodb:UpdateItem
+              Resource: !GetAtt BlacklistStateTable.Arn
+            - Effect: Allow
               Action: sqs:SendMessage
               Resource: !GetAtt BusinessBlacklistDlq.Arn
+
+  # 每个 IP 的最新操作事件版本，条件更新拒绝 EventBridge 乱序/过期事件。
+  BlacklistStateTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: yd-github-profiles-blacklist-state
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: ip
+          AttributeType: S
+      KeySchema:
+        - AttributeName: ip
+          KeyType: HASH
 
   # 函数异步消费失败（重试耗尽）保留到同一 DLQ；EventBridge 目标 DLQ 仅覆盖投递失败。
   BusinessBlacklistFunctionInvokeConfig:
@@ -452,7 +469,7 @@ Resources:
       ExecutionRoleArn: !GetAtt CanaryExecutionRole.Arn
       RuntimeVersion: syn-nodejs-puppeteer-9.1
       Schedule:
-        Expression: rate(5 minutes)
+        Expression: rate(1 minute)
       StartCanaryAfterCreation: true
       SuccessRetentionPeriod: 2
       FailureRetentionPeriod: 31
@@ -460,16 +477,20 @@ Resources:
         TimeoutInSeconds: 60
         MemoryInMB: 960
         ActiveTracing: false
+        EnvironmentVariables:
+          API_URL: !Sub https://${ProfilesRestApi}.execute-api.${AWS::Region}.amazonaws.com/prod/profiles
+          WEBSITE_URL: !Ref CanaryWebsiteUrl
+          CANARY_ALLOW_TOKEN: !Ref CanaryAllowToken
       Code:
         Handler: index.handler
-        Script: !Sub |
+        Script: |
           const synthetics = require('Synthetics');
           const log = require('SyntheticsLogger');
           const https = require('https');
           const http = require('http');
-          const API_URL = 'https://${ProfilesRestApi}.execute-api.${AWS::Region}.amazonaws.com/prod/profiles';
-          const WEBSITE_URL = '${CanaryWebsiteUrl}';
-          const TOKEN = '${CanaryAllowToken}';
+          const API_URL = process.env.API_URL;
+          const WEBSITE_URL = process.env.WEBSITE_URL || '';
+          const TOKEN = process.env.CANARY_ALLOW_TOKEN;
           function fetchUrl(url) {
             return new Promise(function (resolve, reject) {
               const client = url.indexOf('https:') === 0 ? https : http;
@@ -484,10 +505,12 @@ Resources:
           }
           exports.handler = async function () {
             synthetics.getConfiguration().setConfig({ screenshotOnStepStart: false, screenshotOnStepSuccess: false, screenshotOnStepFailure: false });
-            const apiRes = await fetchUrl(API_URL);
-            if (apiRes.status !== 200) throw new Error('API HTTP ' + apiRes.status);
-            const parsed = JSON.parse(apiRes.body);
-            if (!Array.isArray(parsed.items)) throw new Error('API 响应缺少 items 数组');
+            for (var i = 0; i < 5; i += 1) {
+              const apiRes = await fetchUrl(API_URL);
+              if (apiRes.status !== 200) throw new Error('API HTTP ' + apiRes.status);
+              const parsed = JSON.parse(apiRes.body);
+              if (!Array.isArray(parsed.items)) throw new Error('API 响应缺少 items 数组');
+            }
             if (WEBSITE_URL) {
               const webRes = await fetchUrl(WEBSITE_URL);
               if (webRes.status !== 200) throw new Error('WEBSITE HTTP ' + webRes.status);
@@ -507,8 +530,9 @@ Resources:
           # 使用稳定名称而不是 !Ref ProfilesCanary，避免告警→Canary→REST API→live 别名→部署组→告警的循环依赖。
           Value: yd-github-profiles-prod-canary
       Statistic: Average
-      Period: 300
-      EvaluationPeriods: 2
+      # 巡检每分钟一次，单周期告警可在 5 分钟灰度窗口内触发中止。
+      Period: 60
+      EvaluationPeriods: 1
       Threshold: 90
       ComparisonOperator: LessThanThreshold
       # 首次部署尚无巡检指标时不误触发

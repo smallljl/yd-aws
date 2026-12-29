@@ -80,9 +80,9 @@ node probe.mjs --url https://<你的站点域名> --json
 - **Shield Advanced**：订阅制付费服务（约 $3000/月，不默认开启），支持 CloudFront、Route 53、ALB、EIP、Global Accelerator，
   提供 24×7 应急响应团队（DRT）、健康检查感知、攻击诊断与费用保护；API Gateway REST API 不直接作为 Shield Advanced 保护资源，
   而是通过前置 CloudFront（在 Shield Advanced 中保护该分配）获得增强防护。
-- 学习步骤（仅了解，不实际开启付费）：控制浏览器打开 Shield 控制台 → 查看事件与防护概览；如确有预算，可在 Shield 控制台
-  选择 Add resources 为 CloudFront 分配启用保护，再回到 WAF 控制台查看 Shield Advanced 仪表盘与 DRT 联系人配置；
-  演练后可在同一页面移除资源并取消订阅避免费用。
+- 学习步骤（仅了解，不实际开启付费）：控制浏览器打开 Shield 控制台 → 查看事件与防护概览。Shield Advanced 有
+  一年最低订阅承诺期，仅移除受保护资源不会解除承诺或停止计费，详见 `infra/security-runbook.md`；只允许在已经订阅
+  Advanced 的账户内做资源级演练（Add resources 为 CloudFront 分配启用保护并查看仪表盘），未订阅账户不要为短期验证开通。
 - 重点理解：Shield 负责 L3/L4 流量层 DDoS 吸收，WAF 负责 L7 应用层规则；两者组合覆盖 OWASP 10 与大流量冲击。
 
 ### 2.5 AWS 加白（AllowCanary）验证

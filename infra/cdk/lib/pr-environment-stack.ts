@@ -6,6 +6,7 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as destinations from 'aws-cdk-lib/aws-lambda-destinations';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
@@ -324,6 +325,12 @@ export class PrEnvironmentStack extends cdk.Stack {
       }),
     );
 
+    const blacklistStateTable = new dynamodb.Table(this, 'BusinessBlacklistStateTable', {
+      tableName: `yd-profiles-pr-${prNumber}-blacklist-state`,
+      partitionKey: { name: 'ip', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
     const blacklistHandler = new nodejs.NodejsFunction(this, 'BusinessBlacklistFunction', {
       functionName: `yd-profiles-pr-${prNumber}-blacklist`,
       description: `PR ${prNumber} 消费 EventBridge 业务黑名单事件并更新 WAF IPSet`,
@@ -334,6 +341,7 @@ export class PrEnvironmentStack extends cdk.Stack {
       environment: {
         BUSINESS_BLACKLIST_IP_SET_NAME: blacklistIpSetName,
         BUSINESS_BLACKLIST_IP_SET_ID: businessBlacklistIpSet.attrId,
+        BLACKLIST_STATE_TABLE: blacklistStateTable.tableName,
       },
       bundling: {
         minify: false,
@@ -349,6 +357,7 @@ export class PrEnvironmentStack extends cdk.Stack {
         resources: [businessBlacklistIpSet.attrArn],
       }),
     );
+    blacklistStateTable.grant(blacklistHandler, 'dynamodb:UpdateItem');
     const blacklistDlq = new sqs.Queue(this, 'BusinessBlacklistDlq', {
       queueName: `yd-profiles-pr-${prNumber}-blacklist-dlq`,
       retentionPeriod: cdk.Duration.days(14),
@@ -375,8 +384,10 @@ export class PrEnvironmentStack extends cdk.Stack {
     });
 
     // 区域 WAF 仅支持关联 API Gateway REST API stage，HTTP API 无法直接关联。
+    // 站点自身已有 CloudFront，REST API 必须为 REGIONAL，避免双层 CloudFront 改变 X-Forwarded-For。
     const restApi = new apigw.RestApi(this, 'ProfilesRestApi', {
       restApiName: `yd-profiles-pr-${prNumber}-api`,
+      endpointTypes: [apigw.EndpointType.REGIONAL],
       deployOptions: { stageName: 'prod' },
     });
     const corsPreflight: apigw.CorsOptions = {
@@ -421,10 +432,12 @@ function fetchUrl(url) {
   });
 }
 exports.handler = async function () {
-  const res = await fetchUrl(API_URL);
-  if (res.status !== 200) throw new Error('API HTTP ' + res.status);
-  const parsed = JSON.parse(res.body);
-  if (!Array.isArray(parsed.items)) throw new Error('API 响应缺少 items 数组');
+  for (let i = 0; i < 5; i += 1) {
+    const res = await fetchUrl(API_URL);
+    if (res.status !== 200) throw new Error('API HTTP ' + res.status);
+    const parsed = JSON.parse(res.body);
+    if (!Array.isArray(parsed.items)) throw new Error('API 响应缺少 items 数组');
+  }
 };
 `;
     const profilesCanary = new synthetics.Canary(this, 'ProfilesCanary', {
@@ -434,7 +447,7 @@ exports.handler = async function () {
         code: synthetics.Code.fromInline(canaryScript),
         handler: 'index.handler',
       }),
-      schedule: synthetics.Schedule.rate(cdk.Duration.minutes(5)),
+      schedule: synthetics.Schedule.rate(cdk.Duration.minutes(1)),
       startAfterCreation: true,
       environmentVariables: {
         API_URL: restApi.urlForPath('/profiles'),
@@ -449,10 +462,10 @@ exports.handler = async function () {
         metricName: 'SuccessPercent',
         dimensionsMap: { CanaryName: profilesCanary.canaryName },
         statistic: 'Average',
-        period: cdk.Duration.minutes(5),
+        period: cdk.Duration.minutes(1),
       }),
       threshold: 90,
-      evaluationPeriods: 2,
+      evaluationPeriods: 1,
       comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
       treatMissingData: cloudwatch.TreatMissingData.BREACHING,
     });

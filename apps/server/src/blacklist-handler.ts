@@ -6,6 +6,10 @@ import {
   type BlacklistAction,
 } from './security/blacklist.ts';
 import {
+  createDynamoBlacklistStateStore,
+  type BlacklistStateStore,
+} from './security/blacklist-state.ts';
+import {
   createWafIpSetClient,
   WafApiError,
   type WafIpSetClient,
@@ -16,6 +20,7 @@ const MAX_UPDATE_ATTEMPTS = 3;
 
 export interface BlacklistHandlerDependencies {
   waf?: WafIpSetClient;
+  stateStore?: BlacklistStateStore;
   logger?: Logger;
 }
 
@@ -58,9 +63,29 @@ export async function handleBlacklistEvent(
     throw new ApiError(400, 'VALIDATION_ERROR', 'action 必须为 block 或 unblock');
   }
   const action: BlacklistAction = rawAction;
+  let requestedAt: string | undefined;
+  const rawRequestedAt = detail['requestedAt'];
+  if (rawRequestedAt !== undefined) {
+    const parsed = typeof rawRequestedAt === 'string' ? Date.parse(rawRequestedAt) : Number.NaN;
+    if (!Number.isFinite(parsed)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'requestedAt 必须为 ISO 时间字符串');
+    }
+    requestedAt = new Date(parsed).toISOString();
+  }
   if (!deps.waf) {
     deps.logger?.error('未配置 WAF IPSet，跳过业务黑名单更新', { ip, action });
     return { processed: false, ip, action, reason: 'WAF_IPSET_NOT_CONFIGURED' };
+  }
+  if (deps.stateStore) {
+    if (!requestedAt) {
+      throw new ApiError(400, 'VALIDATION_ERROR', '事件缺少 requestedAt');
+    }
+    // EventBridge 不保证顺序：旧事件（或旧事件重试）不能覆盖已记录的新版本。
+    const fresh = await deps.stateStore.claim(ip, requestedAt);
+    if (!fresh) {
+      deps.logger?.info('忽略过期的业务黑名单事件', { ip, action, requestedAt });
+      return { processed: false, ip, action, reason: 'STALE_EVENT' };
+    }
   }
 
   for (let attempt = 1; attempt <= MAX_UPDATE_ATTEMPTS; attempt += 1) {
@@ -102,8 +127,16 @@ export async function handler(event: unknown): Promise<BlacklistHandlerResult> {
           credentials,
         })
       : undefined;
+  const stateStore =
+    config.blacklistStateTable && credentials
+      ? createDynamoBlacklistStateStore({
+          tableName: config.blacklistStateTable,
+          region: config.awsRegion,
+          credentials,
+        })
+      : undefined;
   try {
-    return await handleBlacklistEvent(event, { waf, logger: lambdaLogger });
+    return await handleBlacklistEvent(event, { waf, stateStore, logger: lambdaLogger });
   } catch (error) {
     lambdaLogger.error('业务黑名单事件处理失败', {
       message: error instanceof Error ? error.message : String(error),
