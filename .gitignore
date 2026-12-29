@@ -16,3 +16,7 @@ apps/android/.kotlin/
 apps/android/build/
 apps/android/app/build/
 apps/android/local.properties
+
+# AWS CDK 本地构建产物与上下文缓存
+infra/cdk/cdk.out/
+infra/cdk/cdk.context.json
