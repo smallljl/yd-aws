@@ -282,8 +282,10 @@ for (const fragment of [
 }
 
 for (const fragment of [
-  'rds.DatabaseCluster',
-  'serverlessV2MinCapacity',
+  // Free Plan 账号使用 Aurora Express：自定义资源调用 RDS API 创建集群，子网组覆盖全部可用区。
+  'Custom::AuroraCluster',
+  'rds.CfnDBSubnetGroup',
+  'rds:CreateDBCluster',
   'ecs.FargateService',
   'cloudMapOptions',
   'elbv2.ApplicationLoadBalancer',
