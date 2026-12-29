@@ -205,13 +205,12 @@ function ExecutionPath({ states, round, selected, onSelect, onFeedback, onInspec
 
   const route = round === 2 ? feedback : transition;
   const centerY = compact ? (route ? 221 : 201) : (route ? 192 : 174);
-  // 全屏时只拉开列距，让图标保持原比例。
+  // 按画布的实际宽高拉开列距，桌面与全屏都保持图标原比例。
   const narrow = compact || portrait;
   const sceneHeight = narrow ? 1916 : 788;
   const baseWidth = narrow ? 620 : 1140;
-  const sceneWidth = expanded
-    ? Math.max(baseWidth, Math.min(narrow ? 900 : 1640, Math.round(sceneRatio * sceneHeight)))
-    : baseWidth;
+  const sceneWidth = Math.max(baseWidth,
+    Math.min(narrow ? 900 : 1640, Math.round(sceneRatio * sceneHeight)));
   const nodeStates = full && history ? detailedStates(history, node, status) : null;
   const completed = nodeStates && mainPath.filter(item => nodeStates[item.id] === "done").length;
 

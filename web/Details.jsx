@@ -125,6 +125,7 @@ export default function Details({ demo, replay, snapshot, open }) {
   );
   return (
     <aside className={"details card" + (demo ? "" : " live-details")} aria-label="阶段详情">
+      <p className="detail-eyebrow">{selected !== null ? "已选阶段" : "当前阶段"}<span>阶段详情</span></p>
       <div className="detail-header">
         <h2><span className={"tile " + state}><Icon /></span>{stages[stage]}
           {selected !== null && <button className="unpin" title="返回当前阶段" aria-label="返回当前阶段" onClick={() => replay.inspect(null)}><X /></button>}

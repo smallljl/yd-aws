@@ -379,6 +379,17 @@ h1 {
 .loading svg { width: 3rem; }
 .error { color: #af4300; padding: .75rem; }
 
+/* 桌面控制台使用紧凑尺寸，避免宽屏持续放大字号和控件。 */
+@media (min-width: 1000px) {
+  :root { font-size: clamp(13px, .84vw, 16px); }
+  .title-row h1 { font-size: 2.2rem; }
+  .wordmark { font-size: 1.55rem; }
+  .topbar button { font-size: 1.1rem; }
+  .detail-header h2 { font-size: 1.65rem; gap: .85rem; }
+  .details { font-size: 1.05rem; }
+  .actions button { min-width: 9rem; font-size: 1.1rem; }
+}
+
 /* Keep all three tracks visible on a 16:9 laptop. The SVG stays in proportion. */
 @media (min-width: 1000px) and (min-aspect-ratio: 5/3) {
   main { padding-bottom: .6rem; }

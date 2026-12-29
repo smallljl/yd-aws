@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as cdk from 'aws-cdk-lib';
 import * as apigw from 'aws-cdk-lib/aws-apigateway';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
@@ -16,6 +17,7 @@ import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import * as servicediscovery from 'aws-cdk-lib/aws-servicediscovery';
 import * as wafv2 from 'aws-cdk-lib/aws-wafv2';
+import * as custom from 'aws-cdk-lib/custom-resources';
 import type { Construct } from 'constructs';
 
 const currentDir = fileURLToPath(new URL('.', import.meta.url));
@@ -33,7 +35,7 @@ export interface PrEnvironmentStackProps extends cdk.StackProps {
 export class PrEnvironmentStack extends cdk.Stack {
   public readonly apiFunction: nodejs.NodejsFunction;
   public readonly loadBalancer: elbv2.ApplicationLoadBalancer;
-  public readonly database: rds.DatabaseCluster;
+  public readonly database: cdk.CustomResource;
   public readonly distribution: cloudfront.Distribution;
 
   constructor(scope: Construct, id: string, props: PrEnvironmentStackProps) {
@@ -100,28 +102,79 @@ export class PrEnvironmentStack extends cdk.Stack {
     goSecurityGroup.addIngressRule(albSecurityGroup, ec2.Port.tcp(8080), 'Allow ALB to Go service');
     dbSecurityGroup.addIngressRule(goSecurityGroup, ec2.Port.tcp(5432), 'Allow Go service to Aurora');
 
-    const database = new rds.DatabaseCluster(this, 'ProfilesDatabase', {
-      engine: rds.DatabaseClusterEngine.auroraPostgres({
-        version: rds.AuroraPostgresEngineVersion.VER_16_4,
-      }),
-      credentials: rds.Credentials.fromGeneratedSecret('postgres', {
-        secretName: `yd-profiles-pr-${prNumber}-db`,
-      }),
-      defaultDatabaseName: 'github_profiles',
-      vpc,
-      vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
-      securityGroups: [dbSecurityGroup],
-      serverlessV2MinCapacity: 0.5,
-      serverlessV2MaxCapacity: 2,
-      writer: rds.ClusterInstance.serverlessV2('Writer', { publiclyAccessible: false }),
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    // Free Plan 账号的 Aurora 仅支持 Express Configuration，且 CloudFormation 的 DBCluster 资源处理器创建会返回 500，
+    // 因此由自定义资源 Lambda 直接调用 RDS API 创建集群，并在就绪后写入主密码、关闭 IAM 认证。
+    const databaseSecret = new secretsmanager.Secret(this, 'ProfilesDatabaseSecret', {
+      secretName: `yd-profiles-pr-${prNumber}-db`,
+      description: `PR ${prNumber} Aurora 主用户密钥`,
+      generateSecretString: {
+        secretStringTemplate: JSON.stringify({ username: 'postgres' }),
+        generateStringKey: 'password',
+        passwordLength: 30,
+        // RDS 禁止密码包含空格、/、@、"，必须全部排除。
+        excludeCharacters: ' "%+~`#$&*()|[]{}:;<>?!\'/@\\',
+      },
     });
-    if (!database.secret) {
-      throw new Error('Aurora 集群缺少自动生成的凭据密钥');
-    }
-
-    const dbUserRef = ecs.Secret.fromSecretsManager(database.secret, 'username');
-    const dbPassRef = ecs.Secret.fromSecretsManager(database.secret, 'password');
+    // Express 配置要求 DB 子网组覆盖区域全部可用区（ap-southeast-2a/2b/2c）。
+    const dbSubnetGroup = new rds.CfnDBSubnetGroup(this, 'ProfilesDatabaseSubnets', {
+      dbSubnetGroupDescription: `PR ${prNumber} Aurora isolated subnets`,
+      subnetIds: [
+        ...vpc.isolatedSubnets.map((subnet) => subnet.subnetId),
+        cdk.Fn.importValue('YdProfilesShared:IsolatedSubnet3'),
+      ],
+    });
+    const databaseHandler = new nodejs.NodejsFunction(this, 'ProfilesDatabaseHandler', {
+      description: `PR ${prNumber} Aurora Express 集群创建/初始化/销毁`,
+      runtime: lambda.Runtime.NODEJS_22_X,
+      entry: join(currentDir, 'aurora-cluster-handler.ts'),
+      handler: 'handler',
+      depsLockFilePath: join(currentDir, '../package-lock.json'),
+      timeout: cdk.Duration.minutes(14),
+      // 运行时自带的 RDS SDK 较旧，不认识 Express 配置的 VPC 联网字段，必须打包新版 SDK。
+      bundling: { externalModules: [] },
+    });
+    databaseHandler.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: [
+          'rds:AddTagsToResource',
+          'rds:CreateDBCluster',
+          'rds:CreateDBInstance',
+          'rds:DescribeDBClusters',
+          'rds:DescribeDBInstances',
+          'rds:DescribeDBParameterGroups',
+          'rds:DescribeDBClusterParameterGroups',
+          'rds:DescribeDBSubnetGroups',
+          'rds:DeleteDBCluster',
+          'rds:DeleteDBInstance',
+          'rds:DisableInternetAccessGateway',
+          'rds:DisableVPCNetworking',
+          'rds:EnableInternetAccessGateway',
+          'rds:EnableVPCNetworking',
+          'rds:ListTagsForResource',
+          'rds:ModifyDBCluster',
+          'rds:ModifyDBInstance',
+          'rds:RemoveTagsFromResource',
+        ],
+        resources: ['*'],
+      }),
+    );
+    databaseSecret.grantRead(databaseHandler);
+    const databaseProvider = new custom.Provider(this, 'ProfilesDatabaseProvider', {
+      onEventHandler: databaseHandler,
+    });
+    const database = new cdk.CustomResource(this, 'ProfilesDatabase', {
+      serviceToken: databaseProvider.serviceToken,
+      resourceType: 'Custom::AuroraCluster',
+      properties: {
+        ClusterIdentifier: `yd-profiles-pr-${prNumber}-db`,
+        SubnetGroupName: dbSubnetGroup.ref,
+        SecurityGroupIds: [dbSecurityGroup.securityGroupId],
+        SecretArn: databaseSecret.secretArn,
+      },
+    });
+    const databaseEndpoint = database.getAttString('Endpoint');
+    const dbUserRef = ecs.Secret.fromSecretsManager(databaseSecret, 'username');
+    const dbPassRef = ecs.Secret.fromSecretsManager(databaseSecret, 'password');
 
     const taskDefinition = new ecs.FargateTaskDefinition(this, 'GoServiceTaskDefinition', {
       family: `yd-profiles-pr-${prNumber}-go`,
@@ -134,9 +187,9 @@ export class PrEnvironmentStack extends cdk.Stack {
       portMappings: [{ containerPort: 8080, protocol: ecs.Protocol.TCP }],
       environment: {
         PORT: '8080',
-        DB_HOST: database.clusterEndpoint.hostname,
+        DB_HOST: databaseEndpoint,
         DB_PORT: '5432',
-        DB_NAME: 'github_profiles',
+        DB_NAME: 'postgres',
         DB_SSL: 'true',
         DB_SSL_MODE: 'verify-full',
         AUTO_MIGRATE: 'true',
@@ -334,10 +387,6 @@ export class PrEnvironmentStack extends cdk.Stack {
           compress: true,
         },
       },
-      errorResponses: [
-        { httpStatus: 403, responseHttpStatus: 200, responsePagePath: '/index.html' },
-        { httpStatus: 404, responseHttpStatus: 200, responsePagePath: '/index.html' },
-      ],
     });
 
     const webAssetPath = props.webAssetPath ?? join(currentDir, '../../../apps/app-view/out');
@@ -359,6 +408,6 @@ export class PrEnvironmentStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'GoServiceAlbDns', { value: loadBalancer.loadBalancerDnsName });
     new cdk.CfnOutput(this, 'GoServiceRepositoryUri', { value: repository.repositoryUri });
     new cdk.CfnOutput(this, 'AdminApiKeySecretName', { value: adminKeySecret.secretName });
-    new cdk.CfnOutput(this, 'DatabaseEndpoint', { value: database.clusterEndpoint.hostname });
+    new cdk.CfnOutput(this, 'DatabaseEndpoint', { value: databaseEndpoint });
   }
 }

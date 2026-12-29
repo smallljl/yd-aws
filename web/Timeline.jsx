@@ -78,7 +78,7 @@ export default function Timeline({ demo, replay, open, showLog }) {
                   <div className="track">
                     <button
                       className={`time-bar color-${i % 3}${measured ? "" : " missing"}${!demo && measured ? " measured" : ""}`}
-                      data-side={start < total / 2 ? "right" : "left"}
+                      data-side={start + (check.durationMs || 0) < total * .75 ? "right" : "left"}
                       data-log={check.log}
                       title={[check.label, duration(check.durationMs), check.reviewResult || (failed && "失败 · 退出码 " + check.exit)].filter(Boolean).join(" · ")}
                       aria-label={demo ? "跳到" + check.label : check.label + (check.log ? "日志" : "详情")}

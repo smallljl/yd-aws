@@ -12,6 +12,7 @@ import Timeline from "./Timeline.jsx";
 import Panels from "./Panels.jsx";
 import { useProject, useReplay } from "./replay.mjs";
 import { stageFor } from "./live.mjs";
+import "./polish.css";
 
 function Logo() {
   return (
@@ -56,8 +57,10 @@ function Sidebar({ open, close, panel }) {
       <button className="logo" onClick={() => open("projects")} aria-label="选择工作流"><Logo /></button>
       {entries.map(([key, Icon, name]) => (
         <button key={key} title={name} aria-label={name} className={(panel ?? "path") === key ? "current" : ""}
+          aria-current={(panel ?? "path") === key ? "page" : undefined}
           onClick={() => key === "path" ? close() : open(key)}>
           <Icon />
+          <span className="nav-label">{name}</span>
         </button>
       ))}
       <button className="avatar" aria-label="本地连接" onClick={() => open("connection")}><Portrait /></button>
@@ -80,7 +83,9 @@ function Header({ snapshot, demo, open, replay }) {
         <GitBranch /><span>{snapshot.branch || "无分支"}</span><ChevronDown />
       </button>
       <span className="sep" />
-      <button className="mode" onClick={() => open("projects")}>
+      <button className="mode" data-mode={demo ? "demo" : replay.replaying ? "replay" : "live"}
+        onClick={() => open("projects")} title="查看数据来源或切换项目">
+        <i aria-hidden="true" />
         {demo ? "示例回放" : replay.replaying ? "历史回放" : "实时只读"}
       </button>
       <span className="sep" />
@@ -159,8 +164,17 @@ function Dashboard({ source }) {
       <main>
         {error && <p className="error" role="alert">读取失败，正在重试 · {error}</p>}
         <div className="title-row">
-          <h1>{replay.replaying ? "工作流回放" : "工作流追踪"}</h1>
-          <span className={"badge " + (view.statusCode || "")}><i />{view.status}</span>
+          <div className="title-copy">
+            <div className="title-heading">
+              <h1>{replay.replaying ? "工作流回放" : "工作流追踪"}</h1>
+              <span className={"badge " + (view.statusCode || "")}><i />{view.status}</span>
+            </div>
+            <p className="page-subtitle">
+              {demo ? "示例数据 · 体验完整执行路径与审查回放" :
+                replay.replaying ? "历史记录 · 沿时间线回看执行过程与验证结果" :
+                "从任务规划到分支交付，每一步都有迹可循"}
+            </p>
+          </div>
           <div className="actions">
             {!demo && replay.replaying &&
               <button onClick={() => replay.seek(null)}>返回实时</button>}
@@ -183,6 +197,10 @@ function Dashboard({ source }) {
           <Details demo={demo} replay={replay} snapshot={snapshot} open={open} />
         </div>
         <Timeline demo={demo} replay={replay} open={open} showLog={showLog} />
+        <footer className="workspace-footer">
+          <span><i />{demo ? "当前为示例数据" : "本地工作流 · 只读查看"}</span>
+          {replay.canPlay && <span>{demo ? "空格 播放 / 暂停" : "← → 逐条浏览事件"}</span>}
+        </footer>
       </main>
       {panel && <Panels {...{ panel, open, close, source, demo, replay, logPath, showLog, motion, setMotion, eventFilter }} />}
     </div>

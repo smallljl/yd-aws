@@ -82,13 +82,13 @@ describe('共享栈 YdProfilesShared', () => {
 });
 
 describe('单 PR 栈 YdProfilesPr7', () => {
-  test('Aurora Serverless v2 与 Go Fargate 服务位于私有子网', () => {
-    pr.hasResourceProperties('AWS::RDS::DBCluster', {
-      Engine: 'aurora-postgresql',
-      DatabaseName: 'github_profiles',
-      ServerlessV2ScalingConfiguration: { MinCapacity: 0.5, MaxCapacity: 2 },
-    });
-    pr.hasResource('AWS::RDS::DBInstance', {});
+  test('Aurora Express 自定义资源与 Go Fargate 服务位于私有子网', () => {
+    pr.hasResource('Custom::AuroraCluster', {});
+    const subnetGroups = pr.findResources('AWS::RDS::DBSubnetGroup');
+    const subnetGroupJson = JSON.stringify(subnetGroups);
+    assert.match(subnetGroupJson, /IsolatedSubnet1/);
+    assert.match(subnetGroupJson, /IsolatedSubnet2/);
+    assert.match(subnetGroupJson, /IsolatedSubnet3/);
     pr.hasResourceProperties('AWS::ECS::TaskDefinition', {
       RequiresCompatibilities: ['FARGATE'],
       Cpu: '256',

@@ -117,7 +117,19 @@ export class SharedStack extends cdk.Stack {
       ],
     }));
 
+    // Express Configuration 创建的 Aurora 要求 DB 子网组覆盖区域全部可用区，补充第三个隔离子网（无出网路由）。
+    const isolatedSubnet3 = new ec2.Subnet(this, 'IsolatedSubnet3', {
+      vpcId: this.vpc.vpcId,
+      availabilityZone: 'ap-southeast-2c',
+      cidrBlock: '10.30.6.0/24',
+      mapPublicIpOnLaunch: false,
+    });
+
     new cdk.CfnOutput(this, 'SharedVpcId', { value: this.vpc.vpcId, exportName: 'YdProfilesShared:VpcId' });
+    new cdk.CfnOutput(this, 'IsolatedSubnet3Output', {
+      value: isolatedSubnet3.subnetId,
+      exportName: 'YdProfilesShared:IsolatedSubnet3',
+    });
     const subnetExports: Array<[string, string, ec2.ISubnet | undefined]> = [
       ['PublicSubnet1', 'YdProfilesShared:PublicSubnet1', this.vpc.publicSubnets[0]],
       ['PublicSubnet2', 'YdProfilesShared:PublicSubnet2', this.vpc.publicSubnets[1]],
