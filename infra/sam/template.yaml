@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: GitHub 人员管理系统生产 Lambda + REST API + WAF（SAM AutoPublishAlias + Canary 灰度）
+Description: GitHub 人员管理系统生产 Lambda + REST API + WAF + Synthetics Canary + EventBridge 业务黑名单（SAM Canary 灰度）
 
 Parameters:
   DatabaseHost:
@@ -34,6 +34,21 @@ Parameters:
   LambdaSecurityGroupId:
     Type: AWS::EC2::SecurityGroup::Id
     Description: Lambda 安全组
+  CanaryAllowToken:
+    Type: String
+    NoEcho: true
+    Description: Synthetics Canary 巡检请求头 x-yd-canary-token 的加白密钥（通过 GitHub Secrets 注入）
+  CanaryWebsiteUrl:
+    Type: String
+    Default: ''
+    Description: 可选网站地址（如 CloudFront 域名），配置后巡检同时检查该地址
+  AlertEmail:
+    Type: String
+    Default: ''
+    Description: 可选安全告警通知邮箱，配置后订阅 SNS 主题
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, '']]
 
 Resources:
   # 区域 WAF 仅支持关联 API Gateway REST API stage，HTTP API 无法直接关联。
@@ -62,6 +77,22 @@ Resources:
       DeploymentPreference:
         Type: Canary10Percent5Minutes
         Enabled: true
+        Alarms:
+          - !Ref CanaryFailureAlarm
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - events:PutEvents
+              Resource: !GetAtt SecurityEventBus.Arn
+            - Effect: Allow
+              Action:
+                - wafv2:GetIPSet
+              Resource: !GetAtt BusinessBlacklistIpSet.Arn
+            - Effect: Allow
+              Action:
+                - cloudwatch:GetMetricStatistics
+              Resource: '*'
       Environment:
         Variables:
           GO_SERVICE_URL: !Ref GoServiceUrl
@@ -73,6 +104,12 @@ Resources:
           DB_SSL: 'true'
           ADMIN_API_KEY: !Ref AdminApiKey
           CORS_ORIGIN: !Ref CorsOrigin
+          SECURITY_EVENT_BUS_NAME: !Ref SecurityEventBus
+          BUSINESS_BLACKLIST_IP_SET_NAME: yd-github-profiles-prod-blacklist
+          BUSINESS_BLACKLIST_IP_SET_ID: !Select [1, !Split ['|', !Ref BusinessBlacklistIpSet]]
+          SECURITY_METRICS_MODE: aws
+          WAF_WEB_ACL_NAME: yd-github-profiles-prod-waf
+          CANARY_NAME: yd-github-profiles-prod-canary
       VpcConfig:
         SubnetIds: !Ref VpcSubnetIds
         SecurityGroupIds:
@@ -91,6 +128,16 @@ Resources:
             Path: /
             Method: ANY
 
+  BusinessBlacklistIpSet:
+    Type: AWS::WAFv2::IPSet
+    Properties:
+      Name: yd-github-profiles-prod-blacklist
+      Scope: REGIONAL
+      IPAddressVersion: IPV4
+      # RFC 5737 TEST-NET-1 占位地址，保证 WAF IPSet 非空；接口层读取时会过滤该地址。
+      Addresses:
+        - 192.0.2.1/32
+
   ProfilesWebAcl:
     Type: AWS::WAFv2::WebACL
     Properties:
@@ -103,8 +150,47 @@ Resources:
         MetricName: ydGithubProfilesProdWaf
         SampledRequestsEnabled: true
       Rules:
-        - Name: AWSManagedRulesCommonRuleSet
+        - Name: AllowCanary
+          Priority: 0
+          Action:
+            Allow: {}
+          Statement:
+            ByteMatchStatement:
+              SearchString: !Ref CanaryAllowToken
+              FieldToMatch:
+                SingleHeader:
+                  Name: x-yd-canary-token
+              TextTransformations:
+                - Priority: 0
+                  Type: NONE
+              PositionalConstraint: EXACTLY
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: ydGithubProfilesProdWafAllowCanary
+            SampledRequestsEnabled: true
+        - Name: BusinessBlacklist
           Priority: 1
+          Action:
+            Block: {}
+          Statement:
+            # 同时匹配直连来源 IP 与 CloudFront 经 X-Forwarded-For 传入的访客 IP；
+            # 取最右值避免客户端伪造前缀，直连时仍由第一条来源 IP 规则兜底。
+            OrStatement:
+              Statements:
+                - IPSetReferenceStatement:
+                    Arn: !GetAtt BusinessBlacklistIpSet.Arn
+                - IPSetReferenceStatement:
+                    Arn: !GetAtt BusinessBlacklistIpSet.Arn
+                    IPSetForwardedIPConfig:
+                      FallbackBehavior: NO_MATCH
+                      HeaderName: X-Forwarded-For
+                      Position: LAST
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: ydGithubProfilesProdWafBlacklist
+            SampledRequestsEnabled: true
+        - Name: AWSManagedRulesCommonRuleSet
+          Priority: 10
           OverrideAction:
             None: {}
           Statement:
@@ -115,8 +201,80 @@ Resources:
             CloudWatchMetricsEnabled: true
             MetricName: ydGithubProfilesProdWafCommon
             SampledRequestsEnabled: true
+        - Name: AWSManagedRulesKnownBadInputsRuleSet
+          Priority: 11
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesKnownBadInputsRuleSet
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: ydGithubProfilesProdWafKnownBadInputs
+            SampledRequestsEnabled: true
+        - Name: AWSManagedRulesSQLiRuleSet
+          Priority: 12
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesSQLiRuleSet
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: ydGithubProfilesProdWafSqli
+            SampledRequestsEnabled: true
+        - Name: AWSManagedRulesLinuxRuleSet
+          Priority: 13
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesLinuxRuleSet
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: ydGithubProfilesProdWafLinux
+            SampledRequestsEnabled: true
+        - Name: AWSManagedRulesAdminProtectionRuleSet
+          Priority: 14
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesAdminProtectionRuleSet
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: ydGithubProfilesProdWafAdminProtection
+            SampledRequestsEnabled: true
+        - Name: AWSManagedRulesAmazonIpReputationList
+          Priority: 15
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesAmazonIpReputationList
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: ydGithubProfilesProdWafIpReputation
+            SampledRequestsEnabled: true
+        - Name: AWSManagedRulesAnonymousIpList
+          Priority: 16
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesAnonymousIpList
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: ydGithubProfilesProdWafAnonymousIp
+            SampledRequestsEnabled: true
         - Name: RateLimitPerIp
-          Priority: 2
+          Priority: 20
           Action:
             Block: {}
           Statement:
@@ -138,6 +296,215 @@ Resources:
           Stage: !Ref ProfilesRestApi.Stage
       WebAclArn: !GetAtt ProfilesWebAcl.Arn
 
+  SecurityEventBus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: yd-profiles-security-bus
+
+  BusinessBlacklistFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: yd-github-profiles-blacklist-prod
+      Description: 消费 EventBridge 业务黑名单事件并更新 WAF IPSet
+      CodeUri: ../../apps/server/dist/
+      Handler: blacklist-handler.handler
+      Runtime: nodejs22.x
+      Timeout: 15
+      MemorySize: 128
+      Environment:
+        Variables:
+          BUSINESS_BLACKLIST_IP_SET_NAME: yd-github-profiles-prod-blacklist
+          BUSINESS_BLACKLIST_IP_SET_ID: !Select [1, !Split ['|', !Ref BusinessBlacklistIpSet]]
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - wafv2:GetIPSet
+                - wafv2:UpdateIPSet
+              Resource: !GetAtt BusinessBlacklistIpSet.Arn
+
+  BusinessBlacklistRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: yd-github-profiles-business-blacklist
+      EventBusName: !Ref SecurityEventBus
+      EventPattern:
+        source:
+          - yd.profiles.security
+        detail-type:
+          - BusinessBlacklistUpdated
+      Targets:
+        - Id: BusinessBlacklistFunction
+          Arn: !GetAtt BusinessBlacklistFunction.Arn
+          RetryPolicy:
+            MaximumEventAgeInSeconds: 3600
+            MaximumRetryAttempts: 3
+          DeadLetterConfig:
+            Arn: !GetAtt BusinessBlacklistDlq.Arn
+
+  BusinessBlacklistDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: yd-github-profiles-blacklist-dlq
+      MessageRetentionPeriod: 1209600
+
+  BusinessBlacklistDlqPolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref BusinessBlacklistDlq
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt BusinessBlacklistDlq.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt BusinessBlacklistRule.Arn
+
+  BusinessBlacklistFunctionPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt BusinessBlacklistFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt BusinessBlacklistRule.Arn
+
+  CanaryArtifactsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  CanaryExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: canary-artifacts-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/cwsyn-*:*'
+              - Effect: Allow
+                Action:
+                  - s3:ListAllMyBuckets
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - s3:GetBucketLocation
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource:
+                  - !GetAtt CanaryArtifactsBucket.Arn
+                  - !Sub '${CanaryArtifactsBucket.Arn}/*'
+              - Effect: Allow
+                Action:
+                  - cloudwatch:PutMetricData
+                Resource: '*'
+
+  ProfilesCanary:
+    Type: AWS::Synthetics::Canary
+    Properties:
+      Name: yd-github-profiles-prod-canary
+      ArtifactS3Location: !Sub 's3://${CanaryArtifactsBucket}/artifacts'
+      ExecutionRoleArn: !GetAtt CanaryExecutionRole.Arn
+      RuntimeVersion: syn-nodejs-puppeteer-9.1
+      Schedule:
+        Expression: rate(5 minutes)
+      StartCanaryAfterCreation: true
+      SuccessRetentionPeriod: 2
+      FailureRetentionPeriod: 31
+      RunConfig:
+        TimeoutInSeconds: 60
+        MemoryInMB: 960
+        ActiveTracing: false
+      Code:
+        Handler: index.handler
+        Script: !Sub |
+          const synthetics = require('Synthetics');
+          const log = require('SyntheticsLogger');
+          const https = require('https');
+          const http = require('http');
+          const API_URL = 'https://${ProfilesRestApi}.execute-api.${AWS::Region}.amazonaws.com/prod/profiles';
+          const WEBSITE_URL = '${CanaryWebsiteUrl}';
+          const TOKEN = '${CanaryAllowToken}';
+          function fetchUrl(url) {
+            return new Promise(function (resolve, reject) {
+              const client = url.indexOf('https:') === 0 ? https : http;
+              const req = client.get(url, { headers: { 'x-yd-canary-token': TOKEN } }, function (res) {
+                let body = '';
+                res.on('data', function (chunk) { body += chunk; });
+                res.on('end', function () { resolve({ status: res.statusCode, body: body }); });
+              });
+              req.on('error', reject);
+              req.setTimeout(10000, function () { req.destroy(new Error('request timeout')); });
+            });
+          }
+          exports.handler = async function () {
+            synthetics.getConfiguration().setConfig({ screenshotOnStepStart: false, screenshotOnStepSuccess: false, screenshotOnStepFailure: false });
+            const apiRes = await fetchUrl(API_URL);
+            if (apiRes.status !== 200) throw new Error('API HTTP ' + apiRes.status);
+            const parsed = JSON.parse(apiRes.body);
+            if (!Array.isArray(parsed.items)) throw new Error('API 响应缺少 items 数组');
+            if (WEBSITE_URL) {
+              const webRes = await fetchUrl(WEBSITE_URL);
+              if (webRes.status !== 200) throw new Error('WEBSITE HTTP ' + webRes.status);
+            }
+            log.info('yd canary checks passed');
+          };
+
+  CanaryFailureAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: yd-github-profiles-prod-canary-failure
+      AlarmDescription: Synthetics Canary 成功率低于 90% 时触发告警并中止灰度发布
+      Namespace: CloudWatchSynthetics
+      MetricName: SuccessPercent
+      Dimensions:
+        - Name: CanaryName
+          # 使用稳定名称而不是 !Ref ProfilesCanary，避免告警→Canary→REST API→live 别名→部署组→告警的循环依赖。
+          Value: yd-github-profiles-prod-canary
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 90
+      ComparisonOperator: LessThanThreshold
+      # 首次部署尚无巡检指标时不误触发
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref SecurityAlarmTopic
+
+  SecurityAlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: yd-github-profiles-prod-security-alarms
+
+  SecurityAlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+      TopicArn: !Ref SecurityAlarmTopic
+
 Outputs:
   ApiUrl:
     Description: 生产 API Gateway REST API 地址
@@ -148,3 +515,12 @@ Outputs:
   FunctionLiveAlias:
     Description: 灰度发布别名（API Gateway 需指向该别名以启用 Canary）
     Value: !Sub ${ProfilesApiFunction}:live
+  SecurityEventBusName:
+    Description: 业务黑名单 EventBridge 自定义总线
+    Value: !Ref SecurityEventBus
+  CanaryName:
+    Description: Synthetics Canary 巡检名称
+    Value: !Ref ProfilesCanary
+  BusinessBlacklistIpSetId:
+    Description: 业务黑名单 WAF IPSet ID
+    Value: !Select [1, !Split ['|', !Ref BusinessBlacklistIpSet]]

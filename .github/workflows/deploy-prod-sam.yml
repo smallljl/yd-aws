@@ -58,8 +58,15 @@ jobs:
           GO_SERVICE_URL: ${{ secrets.PROD_GO_SERVICE_URL }}
           DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
           ADMIN_API_KEY: ${{ secrets.PROD_ADMIN_API_KEY }}
+          CANARY_ALLOW_TOKEN: ${{ secrets.PROD_CANARY_ALLOW_TOKEN }}
+          CANARY_WEBSITE_URL: ${{ vars.CANARY_WEBSITE_URL || '' }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL || '' }}
           CORS_ORIGIN: ${{ vars.CORS_ORIGIN || '*' }}
         run: |
+          if [ -z "${CANARY_ALLOW_TOKEN}" ]; then
+            echo "PROD_CANARY_ALLOW_TOKEN 未配置，无法设置 WAF Canary 加白密钥" >&2
+            exit 1
+          fi
           # --config-file 相对模板目录解析，指向 infra/sam/samconfig.toml。
           sam deploy \
             --template-file infra/sam/template.yaml \
@@ -73,4 +80,7 @@ jobs:
               "GoServiceUrl=${GO_SERVICE_URL}" \
               "DbPassword=${DB_PASSWORD}" \
               "AdminApiKey=${ADMIN_API_KEY}" \
+              "CanaryAllowToken=${CANARY_ALLOW_TOKEN}" \
+              "CanaryWebsiteUrl=${CANARY_WEBSITE_URL}" \
+              "AlertEmail=${ALERT_EMAIL}" \
               "CorsOrigin=${CORS_ORIGIN}"

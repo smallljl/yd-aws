@@ -1,17 +1,21 @@
-// 用 esbuild 打包 Lambda 入口：dist/handler.mjs（Node 20、ESM，包含 pg 等依赖）。
+// 用 esbuild 打包 Lambda 入口：dist/handler.mjs 与 dist/blacklist-handler.mjs（Node 20、ESM）。
 import { build } from 'esbuild';
 import { rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const outfile = fileURLToPath(new URL('../dist/handler.mjs', import.meta.url));
+const outdir = fileURLToPath(new URL('../dist', import.meta.url));
 
-rmSync(fileURLToPath(new URL('../dist', import.meta.url)), { recursive: true, force: true });
+rmSync(outdir, { recursive: true, force: true });
 
 await build({
   absWorkingDir: root,
-  entryPoints: ['src/handler.ts'],
-  outfile,
+  entryPoints: {
+    handler: 'src/handler.ts',
+    'blacklist-handler': 'src/blacklist-handler.ts',
+  },
+  outdir,
+  outExtension: { '.js': '.mjs' },
   bundle: true,
   platform: 'node',
   target: 'node20',

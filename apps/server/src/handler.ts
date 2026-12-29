@@ -2,6 +2,7 @@ import { buildHttpResponse, createApp, type App } from './app.ts';
 import { loadConfig, type AppConfig } from './config.ts';
 import { createGitHubClient } from './github.ts';
 import { HttpProfileRepository } from './http-repository.ts';
+import { createSecurityRuntime } from './security/runtime.ts';
 import {
   InMemoryProfileRepository,
   PgProfileRepository,
@@ -96,6 +97,7 @@ async function createRuntime(): Promise<Runtime> {
     writeKey: config.writeKey,
     // 配置 Go 数据服务或数据库（正式部署）时强制写操作鉴权；内存调试模式可匿名写入便于本地联调。
     writeAuthRequired: Boolean(config.goServiceUrl || config.dbHost),
+    security: createSecurityRuntime(config, lambdaLogger),
   });
   return { app, config };
 }

@@ -2,6 +2,8 @@ import { timingSafeEqual } from 'node:crypto';
 import type { GitHubClient } from './github.ts';
 import type { ProfileRepository } from './repository.ts';
 import { matchRoute } from './router.ts';
+import { createBlacklistService } from './security/blacklist.ts';
+import type { SecurityRuntime } from './security/runtime.ts';
 import {
   ApiError,
   type HttpRequest,
@@ -20,6 +22,8 @@ export interface AppDependencies {
   writeKey?: string;
   /** 强制写操作鉴权；未配置密钥时拒绝写入（部署环境开启）。 */
   writeAuthRequired?: boolean;
+  /** 安全运行时（黑名单/指标）；未注入时使用内存黑名单与演示指标。 */
+  security?: SecurityRuntime;
 }
 
 export interface App {
@@ -77,6 +81,9 @@ export function createApp(deps: AppDependencies): App {
   const logger = deps.logger ?? defaultLogger;
   const adminKey = deps.writeKey?.trim() || undefined;
   const writeAuthRequired = deps.writeAuthRequired === true || Boolean(adminKey);
+  const security: SecurityRuntime = deps.security ?? {
+    blacklist: createBlacklistService({ region: 'ap-southeast-2' }),
+  };
 
   function requireWriteAuth(request: HttpRequest): void {
     if (!writeAuthRequired) return;
@@ -147,6 +154,18 @@ export function createApp(deps: AppDependencies): App {
         const deleted = await repository.deleteByUsername(username);
         if (!deleted) throw new ApiError(404, 'PROFILE_NOT_FOUND', '人员信息不存在');
         return { statusCode: 204 };
+      }
+
+      case 'listBlacklist': {
+        const result = await security.blacklist.list();
+        return { statusCode: 200, body: result };
+      }
+
+      case 'updateBlacklist': {
+        requireWriteAuth(request);
+        const payload = parseJsonBody(request.body);
+        const result = await security.blacklist.update(payload);
+        return { statusCode: 202, body: result };
       }
     }
   }

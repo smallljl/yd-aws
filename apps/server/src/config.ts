@@ -1,3 +1,5 @@
+import { loadAwsCredentials, type AwsCredentials } from './aws/sigv4.ts';
+
 export interface AppConfig {
   /** 仅本地开发服务使用。 */
   port: number;
@@ -18,6 +20,18 @@ export interface AppConfig {
   corsOrigin: string;
   /** 写操作鉴权密钥（X-Admin-Key）；未配置时仅本地开发模式允许匿名写入。 */
   writeKey: string | undefined;
+  /** 业务黑名单 EventBridge 自定义总线名；未配置时使用内存回退模式。 */
+  securityEventBusName: string | undefined;
+  /** WAF 业务黑名单 IPSet 名称与 ID；与凭证齐全时启用 WAF 存储。 */
+  blacklistIpSetName: string | undefined;
+  blacklistIpSetId: string | undefined;
+  /** 安全运营指标来源：aws 使用 CloudWatch/WAF，其余使用演示数据。 */
+  securityMetricsMode: 'aws' | 'demo';
+  wafWebAclName: string | undefined;
+  canaryName: string | undefined;
+  metricsFunctionName: string | undefined;
+  awsRegion: string;
+  awsCredentials: AwsCredentials | undefined;
 }
 
 function parsePort(value: string | undefined, fallback: number): number {
@@ -43,5 +57,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     githubApiBaseUrl: env.GITHUB_API_BASE_URL?.trim().replace(/\/+$/, '') || 'https://api.github.com',
     corsOrigin: env.CORS_ORIGIN?.trim() || '*',
     writeKey: env['ADMIN_API_KEY']?.trim() || undefined,
+    securityEventBusName: env.SECURITY_EVENT_BUS_NAME?.trim() || undefined,
+    blacklistIpSetName: env.BUSINESS_BLACKLIST_IP_SET_NAME?.trim() || undefined,
+    blacklistIpSetId: env.BUSINESS_BLACKLIST_IP_SET_ID?.trim() || undefined,
+    securityMetricsMode: env.SECURITY_METRICS_MODE?.trim() === 'aws' ? 'aws' : 'demo',
+    wafWebAclName: env.WAF_WEB_ACL_NAME?.trim() || undefined,
+    canaryName: env.CANARY_NAME?.trim() || undefined,
+    metricsFunctionName:
+      env.METRICS_FUNCTION_NAME?.trim() || env.AWS_LAMBDA_FUNCTION_NAME?.trim() || undefined,
+    awsRegion: env.AWS_REGION?.trim() || env.AWS_DEFAULT_REGION?.trim() || 'ap-southeast-2',
+    awsCredentials: loadAwsCredentials(env),
   };
 }

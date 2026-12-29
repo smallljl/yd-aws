@@ -5,10 +5,13 @@ import * as apigw from 'aws-cdk-lib/aws-apigateway';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
 import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
+import * as events from 'aws-cdk-lib/aws-events';
+import * as targets from 'aws-cdk-lib/aws-events-targets';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as rds from 'aws-cdk-lib/aws-rds';
@@ -16,6 +19,8 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import * as servicediscovery from 'aws-cdk-lib/aws-servicediscovery';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
+import * as synthetics from 'aws-cdk-lib/aws-synthetics';
 import * as wafv2 from 'aws-cdk-lib/aws-wafv2';
 import * as custom from 'aws-cdk-lib/custom-resources';
 import type { Construct } from 'constructs';
@@ -261,6 +266,18 @@ export class PrEnvironmentStack extends cdk.Stack {
     });
 
     const adminKey = adminKeySecret.secretValueFromJson('key').unsafeUnwrap();
+    const blacklistIpSetName = `yd-profiles-pr-${prNumber}-blacklist`;
+    const businessBlacklistIpSet = new wafv2.CfnIPSet(this, 'BusinessBlacklistIpSet', {
+      name: blacklistIpSetName,
+      scope: 'REGIONAL',
+      ipAddressVersion: 'IPV4',
+      // RFC 5737 TEST-NET-1 占位地址：WAF IPSet 需非空，接口层读取时会过滤该地址。
+      addresses: ['192.0.2.1/32'],
+    });
+    const securityEventBus = new events.EventBus(this, 'SecurityEventBus', {
+      eventBusName: `yd-profiles-pr-${prNumber}-security-bus`,
+    });
+    const canaryName = `yd-profiles-pr-${prNumber}-canary`;
     const apiFunction = new nodejs.NodejsFunction(this, 'ProfilesApiFunction', {
       functionName: `yd-profiles-pr-${prNumber}-api`,
       description: `PR ${prNumber} GitHub 人员 API：经内部 ALB 读取 Go 数据服务`,
@@ -275,6 +292,12 @@ export class PrEnvironmentStack extends cdk.Stack {
         GO_SERVICE_URL: `http://${loadBalancer.loadBalancerDnsName}`,
         ADMIN_API_KEY: adminKey,
         CORS_ORIGIN: '*',
+        SECURITY_EVENT_BUS_NAME: securityEventBus.eventBusName,
+        BUSINESS_BLACKLIST_IP_SET_NAME: blacklistIpSetName,
+        BUSINESS_BLACKLIST_IP_SET_ID: businessBlacklistIpSet.attrId,
+        SECURITY_METRICS_MODE: 'aws',
+        WAF_WEB_ACL_NAME: `yd-profiles-pr-${prNumber}-waf`,
+        CANARY_NAME: canaryName,
       },
       bundling: {
         minify: false,
@@ -283,6 +306,63 @@ export class PrEnvironmentStack extends cdk.Stack {
       },
       timeout: cdk.Duration.seconds(30),
       memorySize: 256,
+    });
+    securityEventBus.grantPutEventsTo(apiFunction);
+    apiFunction.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['wafv2:GetIPSet'],
+        resources: [businessBlacklistIpSet.attrArn],
+      }),
+    );
+    apiFunction.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['cloudwatch:GetMetricStatistics'],
+        resources: ['*'],
+      }),
+    );
+
+    const blacklistHandler = new nodejs.NodejsFunction(this, 'BusinessBlacklistFunction', {
+      functionName: `yd-profiles-pr-${prNumber}-blacklist`,
+      description: `PR ${prNumber} 消费 EventBridge 业务黑名单事件并更新 WAF IPSet`,
+      runtime: lambda.Runtime.NODEJS_22_X,
+      entry: join(currentDir, '../../../apps/server/src/blacklist-handler.ts'),
+      handler: 'handler',
+      depsLockFilePath: join(currentDir, '../../../apps/server/package-lock.json'),
+      environment: {
+        BUSINESS_BLACKLIST_IP_SET_NAME: blacklistIpSetName,
+        BUSINESS_BLACKLIST_IP_SET_ID: businessBlacklistIpSet.attrId,
+      },
+      bundling: {
+        minify: false,
+        sourceMap: false,
+        externalModules: ['pg-native'],
+      },
+      timeout: cdk.Duration.seconds(15),
+      memorySize: 128,
+    });
+    blacklistHandler.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['wafv2:GetIPSet', 'wafv2:UpdateIPSet'],
+        resources: [businessBlacklistIpSet.attrArn],
+      }),
+    );
+    const blacklistDlq = new sqs.Queue(this, 'BusinessBlacklistDlq', {
+      queueName: `yd-profiles-pr-${prNumber}-blacklist-dlq`,
+      retentionPeriod: cdk.Duration.days(14),
+    });
+    new events.Rule(this, 'BusinessBlacklistRule', {
+      ruleName: `yd-profiles-pr-${prNumber}-business-blacklist`,
+      eventBus: securityEventBus,
+      eventPattern: {
+        source: ['yd.profiles.security'],
+        detailType: ['BusinessBlacklistUpdated'],
+      },
+      targets: [
+        new targets.LambdaFunction(blacklistHandler, {
+          deadLetterQueue: blacklistDlq,
+          retryAttempts: 3,
+        }),
+      ],
     });
 
     // 区域 WAF 仅支持关联 API Gateway REST API stage，HTTP API 无法直接关联。
@@ -304,7 +384,96 @@ export class PrEnvironmentStack extends cdk.Stack {
     });
     proxy.addCorsPreflight(corsPreflight);
 
+    const canaryTokenSecret = new secretsmanager.Secret(this, 'CanaryTokenSecret', {
+      secretName: `yd-profiles-pr-${prNumber}-canary-token`,
+      description: `PR ${prNumber} Synthetics Canary 请求头 x-yd-canary-token 加白密钥`,
+      generateSecretString: {
+        secretStringTemplate: JSON.stringify({ username: 'canary' }),
+        generateStringKey: 'token',
+        passwordLength: 32,
+        excludePunctuation: true,
+      },
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+    const canaryToken = canaryTokenSecret.secretValueFromJson('token').unsafeUnwrap();
+    const canaryScript = `
+const https = require('https');
+const API_URL = process.env.API_URL;
+const TOKEN = process.env.CANARY_ALLOW_TOKEN;
+function fetchUrl(url) {
+  return new Promise(function (resolve, reject) {
+    const req = https.get(url, { headers: { 'x-yd-canary-token': TOKEN } }, function (res) {
+      let body = '';
+      res.on('data', function (chunk) { body += chunk; });
+      res.on('end', function () { resolve({ status: res.statusCode, body: body }); });
+    });
+    req.on('error', reject);
+    req.setTimeout(10000, function () { req.destroy(new Error('request timeout')); });
+  });
+}
+exports.handler = async function () {
+  const res = await fetchUrl(API_URL);
+  if (res.status !== 200) throw new Error('API HTTP ' + res.status);
+  const parsed = JSON.parse(res.body);
+  if (!Array.isArray(parsed.items)) throw new Error('API 响应缺少 items 数组');
+};
+`;
+    const profilesCanary = new synthetics.Canary(this, 'ProfilesCanary', {
+      canaryName,
+      runtime: synthetics.Runtime.SYNTHETICS_NODEJS_PUPPETEER_9_1,
+      test: synthetics.Test.custom({
+        code: synthetics.Code.fromInline(canaryScript),
+        handler: 'index.handler',
+      }),
+      schedule: synthetics.Schedule.rate(cdk.Duration.minutes(5)),
+      startAfterCreation: true,
+      environmentVariables: {
+        API_URL: restApi.urlForPath('/profiles'),
+        CANARY_ALLOW_TOKEN: canaryToken,
+      },
+    });
+    new cloudwatch.Alarm(this, 'CanaryFailureAlarm', {
+      alarmName: `yd-profiles-pr-${prNumber}-canary-failure`,
+      alarmDescription: `PR ${prNumber} Synthetics Canary 成功率低于 90%`,
+      metric: new cloudwatch.Metric({
+        namespace: 'CloudWatchSynthetics',
+        metricName: 'SuccessPercent',
+        dimensionsMap: { CanaryName: profilesCanary.canaryName },
+        statistic: 'Average',
+        period: cdk.Duration.minutes(5),
+      }),
+      threshold: 90,
+      evaluationPeriods: 2,
+      comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.BREACHING,
+    });
+
     const wafMetrics = `ydProfilesPr${prNumber}Waf`;
+    const managedRuleGroups = [
+      'AWSManagedRulesCommonRuleSet',
+      'AWSManagedRulesKnownBadInputsRuleSet',
+      'AWSManagedRulesSQLiRuleSet',
+      'AWSManagedRulesLinuxRuleSet',
+      'AWSManagedRulesAdminProtectionRuleSet',
+      'AWSManagedRulesAmazonIpReputationList',
+      'AWSManagedRulesAnonymousIpList',
+    ];
+    const managedRules = managedRuleGroups.map((name, index) => ({
+      name,
+      priority: 10 + index,
+      overrideAction: { none: {} },
+      statement: {
+        managedRuleGroupStatement: {
+          name,
+          vendorName: 'AWS',
+        },
+      },
+      visibilityConfig: {
+        cloudWatchMetricsEnabled: true,
+        metricName: `${wafMetrics}${name.replace('AWSManagedRules', '')}`,
+        sampledRequestsEnabled: true,
+      },
+    }));
     const webAcl = new wafv2.CfnWebACL(this, 'ProfilesWebAcl', {
       name: `yd-profiles-pr-${prNumber}-waf`,
       scope: 'REGIONAL',
@@ -316,24 +485,59 @@ export class PrEnvironmentStack extends cdk.Stack {
       },
       rules: [
         {
-          name: 'AWSManagedRulesCommonRuleSet',
-          priority: 1,
-          overrideAction: { none: {} },
+          name: 'AllowCanary',
+          priority: 0,
+          action: { allow: {} },
           statement: {
-            managedRuleGroupStatement: {
-              name: 'AWSManagedRulesCommonRuleSet',
-              vendorName: 'AWS',
+            byteMatchStatement: {
+              searchString: canaryToken,
+              // CDK 对 SingleHeader 内层对象不做驼峰转 PascalCase，需直接提供 CloudFormation 的 Name 字段。
+              fieldToMatch: {
+                singleHeader: { Name: 'x-yd-canary-token' } as unknown as { name: string },
+              },
+              textTransformations: [{ priority: 0, type: 'NONE' }],
+              positionalConstraint: 'EXACTLY',
             },
           },
           visibilityConfig: {
             cloudWatchMetricsEnabled: true,
-            metricName: `${wafMetrics}Common`,
+            metricName: `${wafMetrics}AllowCanary`,
             sampledRequestsEnabled: true,
           },
         },
         {
+          name: 'BusinessBlacklist',
+          priority: 1,
+          action: { block: {} },
+          statement: {
+            // 同时匹配直连来源 IP 与 CloudFront 经 X-Forwarded-For 传入的访客 IP；
+            // 取最右值避免客户端伪造前缀，直连时仍由第一条来源 IP 规则兜底。
+            orStatement: {
+              statements: [
+                { ipSetReferenceStatement: { arn: businessBlacklistIpSet.attrArn } },
+                {
+                  ipSetReferenceStatement: {
+                    arn: businessBlacklistIpSet.attrArn,
+                    ipSetForwardedIpConfig: {
+                      fallbackBehavior: 'NO_MATCH',
+                      headerName: 'X-Forwarded-For',
+                      position: 'LAST',
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          visibilityConfig: {
+            cloudWatchMetricsEnabled: true,
+            metricName: `${wafMetrics}Blacklist`,
+            sampledRequestsEnabled: true,
+          },
+        },
+        ...managedRules,
+        {
           name: 'RateLimitPerIp',
-          priority: 2,
+          priority: 20,
           action: { block: {} },
           statement: {
             rateBasedStatement: {
@@ -409,5 +613,9 @@ export class PrEnvironmentStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'GoServiceRepositoryUri', { value: repository.repositoryUri });
     new cdk.CfnOutput(this, 'AdminApiKeySecretName', { value: adminKeySecret.secretName });
     new cdk.CfnOutput(this, 'DatabaseEndpoint', { value: databaseEndpoint });
+    new cdk.CfnOutput(this, 'SecurityEventBusName', {
+      value: securityEventBus.eventBusName,
+    });
+    new cdk.CfnOutput(this, 'CanaryName', { value: profilesCanary.canaryName });
   }
 }

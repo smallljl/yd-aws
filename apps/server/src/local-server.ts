@@ -8,6 +8,7 @@ import {
   createPgPoolAsync,
   type ProfileRepository,
 } from './repository.ts';
+import { createSecurityRuntime } from './security/runtime.ts';
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -53,6 +54,7 @@ async function main(): Promise<void> {
     corsOrigin: config.corsOrigin,
     writeKey: config.writeKey,
     writeAuthRequired: Boolean(config.dbHost),
+    security: createSecurityRuntime(config),
   });
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {

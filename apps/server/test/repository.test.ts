@@ -320,6 +320,15 @@ describe('createPgPoolAsync', () => {
     githubApiBaseUrl: 'https://api.github.com',
     corsOrigin: '*',
     writeKey: undefined,
+    securityEventBusName: undefined,
+    blacklistIpSetName: undefined,
+    blacklistIpSetId: undefined,
+    securityMetricsMode: 'demo',
+    wafWebAclName: undefined,
+    canaryName: undefined,
+    metricsFunctionName: undefined,
+    awsRegion: 'ap-southeast-2',
+    awsCredentials: undefined,
   };
 
   test('默认开启证书与主机名校验并支持自定义 CA', async () => {

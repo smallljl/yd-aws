@@ -47,6 +47,9 @@ export type ErrorCode =
   | 'NOT_FOUND'
   | 'GITHUB_RATE_LIMITED'
   | 'GITHUB_API_ERROR'
+  | 'SECURITY_EVENT_FAILED'
+  | 'WAF_UNAVAILABLE'
+  | 'METRICS_UNAVAILABLE'
   | 'INTERNAL_ERROR';
 
 /** 与 HTTP 无关的请求描述，方便本地服务与 Lambda 共用路由逻辑。 */

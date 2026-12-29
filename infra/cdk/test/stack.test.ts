@@ -174,15 +174,90 @@ describe('单 PR 栈 YdProfilesPr7', () => {
     const webAcls = pr.findResources('AWS::WAFv2::WebACL');
     assert.equal(Object.keys(webAcls).length, 1);
     const wafJson = JSON.stringify(webAcls);
-    assert.match(wafJson, /AWSManagedRulesCommonRuleSet/);
+    for (const rule of [
+      'AWSManagedRulesCommonRuleSet',
+      'AWSManagedRulesKnownBadInputsRuleSet',
+      'AWSManagedRulesSQLiRuleSet',
+      'AWSManagedRulesLinuxRuleSet',
+      'AWSManagedRulesAdminProtectionRuleSet',
+      'AWSManagedRulesAmazonIpReputationList',
+      'AWSManagedRulesAnonymousIpList',
+      'AllowCanary',
+      'BusinessBlacklist',
+    ]) {
+      assert.match(wafJson, new RegExp(rule));
+    }
     assert.match(wafJson, /RateLimitPerIp/);
     assert.match(wafJson, /"Limit":2000/);
     assert.match(wafJson, /"Scope":"REGIONAL"/);
+    assert.match(wafJson, /"ByteMatchStatement"|"byteMatchStatement"/i);
+    assert.match(wafJson, /x-yd-canary-token/);
+    assert.match(wafJson, /"IPSetReferenceStatement"|"ipSetReferenceStatement"/i);
+    assert.match(wafJson, /OrStatement/i);
+    assert.match(wafJson, /IPSetForwardedIPConfig/i);
+    assert.match(wafJson, /X-Forwarded-For/);
     const associations = pr.findResources('AWS::WAFv2::WebACLAssociation');
     assert.equal(Object.keys(associations).length, 1);
     const associationJson = JSON.stringify(associations);
     assert.match(associationJson, /\/restapis\//);
     assert.match(associationJson, /ProfilesRestApiDeploymentStageprod/);
+  });
+
+  test('Synthetics Canary 巡检、告警与 WAF 加白密钥', () => {
+    pr.hasResourceProperties('AWS::Synthetics::Canary', {
+      Name: 'yd-profiles-pr-7-canary',
+      RuntimeVersion: 'syn-nodejs-puppeteer-9.1',
+      Schedule: Match.objectLike({ Expression: 'rate(5 minutes)' }),
+      StartCanaryAfterCreation: true,
+      Code: Match.objectLike({ Handler: 'index.handler' }),
+    });
+    const canaryJson = JSON.stringify(pr.findResources('AWS::Synthetics::Canary'));
+    assert.match(canaryJson, /x-yd-canary-token/);
+    assert.match(canaryJson, /CANARY_ALLOW_TOKEN/);
+    assert.match(canaryJson, /ProfilesRestApi/);
+    pr.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'CloudWatchSynthetics',
+      MetricName: 'SuccessPercent',
+      Threshold: 90,
+      EvaluationPeriods: 2,
+    });
+    pr.hasResourceProperties('AWS::SecretsManager::Secret', {
+      Name: 'yd-profiles-pr-7-canary-token',
+    });
+  });
+
+  test('EventBridge 业务黑名单规则与 WAF IPSet 联动', () => {
+    pr.hasResourceProperties('AWS::Events::EventBus', {
+      Name: 'yd-profiles-pr-7-security-bus',
+    });
+    pr.hasResourceProperties('AWS::WAFv2::IPSet', {
+      Name: 'yd-profiles-pr-7-blacklist',
+      IPAddressVersion: 'IPV4',
+      Addresses: ['192.0.2.1/32'],
+    });
+    const rules = pr.findResources('AWS::Events::Rule');
+    const ruleJson = JSON.stringify(rules);
+    assert.match(ruleJson, /yd\.profiles\.security/);
+    assert.match(ruleJson, /BusinessBlacklistUpdated/);
+    assert.match(ruleJson, /BusinessBlacklistFunction/);
+    assert.match(ruleJson, /business-blacklist/);
+    assert.match(ruleJson, /DeadLetterConfig/);
+    assert.match(ruleJson, /RetryPolicy/);
+    pr.hasResourceProperties('AWS::SQS::Queue', {
+      QueueName: 'yd-profiles-pr-7-blacklist-dlq',
+    });
+    const functions = pr.findResources('AWS::Lambda::Function');
+    const functionJson = JSON.stringify(functions);
+    assert.match(functionJson, /SECURITY_EVENT_BUS_NAME/);
+    assert.match(functionJson, /BUSINESS_BLACKLIST_IP_SET_NAME/);
+    assert.match(functionJson, /yd-profiles-pr-7-blacklist/);
+    assert.match(functionJson, /SECURITY_METRICS_MODE/);
+    assert.match(functionJson, /yd-profiles-pr-7-canary/);
+    const policies = JSON.stringify(pr.findResources('AWS::IAM::Policy'));
+    assert.match(policies, /events:PutEvents/);
+    assert.match(policies, /wafv2:GetIPSet/);
+    assert.match(policies, /wafv2:UpdateIPSet/);
+    assert.match(policies, /cloudwatch:GetMetricStatistics/);
   });
 
   test('S3 + CloudFront OAC 托管静态站点并将 /api/* 转发到 API Gateway', () => {

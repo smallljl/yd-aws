@@ -7,6 +7,8 @@ export type RouteName =
   | 'getProfile'
   | 'updateProfile'
   | 'deleteProfile'
+  | 'listBlacklist'
+  | 'updateBlacklist'
   | 'options';
 
 export interface RouteMatch {
@@ -55,6 +57,11 @@ export function matchRoute(method: string, path: string): RouteMatch | null {
     if (upperMethod === 'GET') return { name: 'getProfile', username };
     if (upperMethod === 'PUT') return { name: 'updateProfile', username };
     if (upperMethod === 'DELETE') return { name: 'deleteProfile', username };
+    return null;
+  }
+  if (segments.length === 2 && segments[0] === 'security' && segments[1] === 'blacklist') {
+    if (upperMethod === 'GET') return { name: 'listBlacklist' };
+    if (upperMethod === 'POST') return { name: 'updateBlacklist' };
     return null;
   }
   return null;

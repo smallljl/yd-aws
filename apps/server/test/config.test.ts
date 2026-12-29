@@ -18,6 +18,15 @@ test('loadConfig 提供设计默认值', () => {
     githubApiBaseUrl: 'https://api.github.com',
     corsOrigin: '*',
     writeKey: undefined,
+    securityEventBusName: undefined,
+    blacklistIpSetName: undefined,
+    blacklistIpSetId: undefined,
+    securityMetricsMode: 'demo',
+    wafWebAclName: undefined,
+    canaryName: undefined,
+    metricsFunctionName: undefined,
+    awsRegion: 'ap-southeast-2',
+    awsCredentials: undefined,
   });
 });
 
@@ -37,6 +46,17 @@ test('loadConfig 读取覆盖值并校验非法端口', () => {
     GITHUB_API_BASE_URL: 'https://github.example.test///',
     CORS_ORIGIN: 'https://app.example.test',
     ADMIN_API_KEY: 'k1',
+    SECURITY_EVENT_BUS_NAME: 'yd-profiles-security-bus',
+    BUSINESS_BLACKLIST_IP_SET_NAME: 'yd-blacklist',
+    BUSINESS_BLACKLIST_IP_SET_ID: 'set-1',
+    SECURITY_METRICS_MODE: 'aws',
+    WAF_WEB_ACL_NAME: 'yd-waf',
+    CANARY_NAME: 'yd-canary',
+    METRICS_FUNCTION_NAME: 'yd-fn',
+    AWS_REGION: 'ap-southeast-2',
+    AWS_ACCESS_KEY_ID: 'AKIDEXAMPLE',
+    AWS_SECRET_ACCESS_KEY: 'test-secret',
+    AWS_SESSION_TOKEN: 'session-token',
   });
   assert.equal(config.port, 4000);
   assert.equal(config.dbHost, 'db.example.internal');
@@ -52,6 +72,20 @@ test('loadConfig 读取覆盖值并校验非法端口', () => {
   assert.equal(config.githubApiBaseUrl, 'https://github.example.test');
   assert.equal(config.corsOrigin, 'https://app.example.test');
   assert.equal(config.writeKey, 'k1');
+  assert.equal(config.securityEventBusName, 'yd-profiles-security-bus');
+  assert.equal(config.blacklistIpSetName, 'yd-blacklist');
+  assert.equal(config.blacklistIpSetId, 'set-1');
+  assert.equal(config.securityMetricsMode, 'aws');
+  assert.equal(config.wafWebAclName, 'yd-waf');
+  assert.equal(config.canaryName, 'yd-canary');
+  assert.equal(config.metricsFunctionName, 'yd-fn');
+  assert.equal(config.awsRegion, 'ap-southeast-2');
+  assert.deepEqual(config.awsCredentials, {
+    accessKeyId: 'AKIDEXAMPLE',
+    secretAccessKey: 'test-secret',
+    sessionToken: 'session-token',
+  });
+  assert.equal(loadConfig({ AWS_LAMBDA_FUNCTION_NAME: 'lambda-fn' }).metricsFunctionName, 'lambda-fn');
 
   assert.equal(loadConfig({ PORT: 'abc' }).port, 3000);
   assert.equal(loadConfig({ PORT: '70000' }).port, 3000);
